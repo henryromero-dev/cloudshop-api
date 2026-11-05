@@ -1,0 +1,245 @@
+# cloudshop-api (Baddies) - AI Contributor Guide
+
+## What this project is
+
+The REST API behind the Baddies e-commerce (`../cloudshop`, Angular). It serves the public storefront (catalog, checkout, profile) and the back office (admin CRUD for categories, products and variants, customers, orders, dashboard).
+
+Stack: **NestJS 12** (ESM, `module: nodenext`), TypeScript 6, **PostgreSQL 17** (Docker), **Drizzle ORM** + `pg`, `class-validator`, `@nestjs/jwt` + `bcryptjs`, `@nestjs/config` + `zod`, `@nestjs/throttler`, `@nestjs/swagger`, `helmet`, Vitest + supertest, oxlint.
+
+---
+
+## Run it
+
+```bash
+npm install
+npm run db:up        # PostgreSQL in Docker, host port 5433 (5432 is often taken by a local Postgres)
+npm run db:setup     # migrations + idempotent seed (admin / admin123, 16 products, customers, orders)
+npm run start:dev    # http://localhost:3100/api  ·  Swagger: /api/docs  ·  health: /api/health
+npm test             # unit tests (no database needed)
+npm run test:e2e     # e2e against the real `baddies_test` database (needs `npm run db:up`)
+npm run typecheck && npm run lint
+```
+
+Two databases are created by Docker: `baddies` (dev) and `baddies_test` (e2e; `test/global-setup.ts` drops and rebuilds it on every run and **refuses to touch a database whose name does not end in `_test`**).
+
+Config comes from `.env` (dev), `.env.test` (e2e, selected by `NODE_ENV`), validated at boot by `src/config/env.ts` (zod). The app refuses to start on invalid config. `.env.example` documents every variable; real `.env*` files are git-ignored.
+
+| Variable | Meaning |
+|---|---|
+| `DATABASE_URL` | Postgres connection string |
+| `JWT_SECRET` | >= 32 chars; rotate to invalidate every session |
+| `JWT_EXPIRES_IN` | access token lifetime (default `1d`) |
+| `CORS_ORIGINS` | comma-separated allowed origins (default `http://localhost:4200`) |
+| `BODY_LIMIT` | JSON body limit (default `1mb`; pictures are uploaded as files, never inside JSON) |
+| `STORAGE_DIR` | folder on the server's own disk for uploaded pictures and order PDFs (default `./storage`, **mount a persistent volume on it in production**) |
+| `MAX_UPLOAD_MB` | largest picture accepted (default 5) |
+| `TRUST_PROXY` | number of reverse proxies in front of the API, so rate limiting sees real client IPs (default 0) |
+| `SWAGGER_ENABLED` | expose `/api/docs` (off by default in production) |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_EMAIL` | admin created by the seed **only if it does not exist**. In production `ADMIN_PASSWORD` and `CORS_ORIGINS` must be set explicitly (the app refuses to start with the defaults) |
+| `FREE_SHIPPING_THRESHOLD`, `FLAT_SHIPPING_COST` | checkout policy, exposed at `GET /api/checkout/config`. The currency is always USD (`STORE_CURRENCY` constant in `orders/domain/checkout.ts`) |
+| `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | PayPal REST credentials (sandbox or live). Blank = PayPal disabled |
+
+PayPal needs a real REST app from <https://developer.paypal.com> (sandbox first). Without credentials `paypalClientId` is `null` in the checkout config, the PayPal endpoints answer `503 payment_not_configured`, and the storefront falls back to "contact to pay".
+
+---
+
+## Architecture — modular monolith, hexagonal inside each module
+
+```
+src/
+├── main.ts                    # bootstrap: helmet, CORS, body limit, /api prefix, Swagger, shutdown hooks
+├── app.module.ts              # composition: config, throttler, global guard/filter/pipe, feature modules
+├── config/                    # env schema + validation (zod)
+├── common/
+│   ├── auth/                  # roles, @Public() @Roles() @CurrentUser() (shared kernel)
+│   ├── domain/                # Page, money (cents), Audit, UnitOfWork port, CustomerDetails
+│   ├── errors/                # DomainError hierarchy + DomainErrorFilter (-> HTTP)
+│   ├── infrastructure/        # SQL helpers (escapeLike)
+│   └── presentation/          # PageQueryDto, CustomerDetailsDto
+├── database/                  # schema.ts (ALL tables), Database service, UnitOfWork adapter, migrate.ts, seed/
+├── health/
+└── modules/
+    ├── auth/                  # register, login, me, JWT + roles guards
+    ├── reference-data/        # colors, sizes, genders
+    ├── catalog/               # categories, products, variants, shop search, stock
+    ├── customers/             # back-office customers
+    ├── orders/                # admin orders + storefront checkout (quote, contact order, PayPal)
+    ├── profile/               # the signed-in customer's saved contact/shipping details
+    └── dashboard/             # admin stats
+```
+
+Each module has the same four layers:
+
+```
+modules/<name>/
+├── domain/            # models, pure functions, and PORTS (plain abstract classes). No Nest decorators, no ORM.
+├── application/       # services / use cases: orchestrate ports, enforce business rules, throw DomainErrors
+├── infrastructure/    # ADAPTERS: drizzle-*.repository.ts, bcrypt/jwt/PayPal adapters
+├── presentation/      # controllers + DTOs (class-validator). HTTP only: no business rules, no SQL
+└── <name>.module.ts   # binds port -> adapter with { provide: Port, useClass: Adapter }
+```
+
+### Dependency rules
+
+- `domain/` imports nothing from `application/`, `infrastructure/`, `presentation/`, Nest or Drizzle.
+- `application/` depends on **ports** (domain), never on adapters, `Database`, schema tables or HTTP types.
+- `infrastructure/` implements ports and is the only layer that knows Drizzle/SQL/`fetch`/bcrypt/JWT.
+- `presentation/` calls application services (or a trivial port read when there is no logic) and shapes HTTP; it never touches the database.
+- A module talks to another **only through ports the other module exports** (e.g. `OrdersModule` imports `CatalogModule` and uses `ProductRepository`, `CustomersModule` and uses `CustomerRepository`). Never import another module's `infrastructure/`.
+- Ports are `abstract class`es (they double as DI tokens; no `Symbol`/`@Inject` ceremony). Use a `Symbol` token only for plain values (e.g. `CHECKOUT_POLICY`).
+
+### File and naming conventions
+
+`name.service.ts`, `name.controller.ts`, `name.dto.ts`, `name.repository.ts` (port, in `domain/`), `drizzle-name.repository.ts` (adapter), `name.module.ts`, `name.spec.ts` next to the file, `*.e2e-spec.ts` in `test/`.
+
+---
+
+## TypeScript / ESM rules (this scaffold is ESM)
+
+- Every relative import ends in **`.js`** (`import { X } from './x.js'`) even though the file is `.ts`. Missing extensions fail at runtime.
+- A type used in a **decorated signature** (controller/service constructor param, `@Body()`, `@CurrentUser()`) must be imported with **`import type`** *unless it is a class that Nest must resolve at runtime* (ports, services, DTO classes need a normal import so `emitDecoratorMetadata` can see them). TS error `TS1272` tells you when you got it wrong.
+- DI uses constructor injection (`constructor(private readonly x: X) {}`); this is the Nest idiom and what `emitDecoratorMetadata` needs. Do not use property injection.
+- No `any`. No `as` casts to silence errors without a comment explaining why they are safe.
+- Const objects + type alias instead of `enum` (`OrderStatus`, `UserRole`, ...), so values serialize cleanly.
+- Comments only when they explain a non-obvious WHY or an invariant, as JSDoc `/** */` on the thing they document.
+
+---
+
+## Data layer (Drizzle + PostgreSQL)
+
+- The whole schema is one file: `src/database/schema.ts` (grouped identity / catalog / sales). drizzle-kit loads it without module resolution, so **it must not import other project files**.
+- Change the schema -> `npm run db:generate` (creates a versioned SQL file in `drizzle/`) -> review the SQL -> `npm run db:migrate`. Commit the migration. Never edit an applied migration; never use `drizzle-kit push` outside throwaway databases.
+- Money is `numeric(12,2)` read as `number` (`mode: 'number'`). Never do float arithmetic on money in the application: use `common/domain/money.ts` (`toCents`/`fromCents`/`roundMoney`). Percentages are `numeric(5,2)`.
+- Integrity lives in the database too: FKs with explicit `onDelete`, unique indexes on `lower(username)`/`lower(email)`, `CHECK` constraints (stock >= 0, percentage ranges, quantity > 0). `DomainErrorFilter` turns Postgres `23505`/`23503`/`23514` into `409`/`409`/`422`.
+- Repositories **always query through `this.database.client`**, never a cached connection. `client` returns the active transaction when one is running, so repositories join transactions transparently.
+- Transactions: application code uses the `UnitOfWork` port (`unitOfWork.run(async () => { ... })`); repositories that need an internal multi-statement write call `database.transaction(...)` (nested calls reuse the outer one). Do not fire parallel queries (`Promise.all`) on `database.client`: inside a transaction they share one connection (`pg` is deprecating that).
+- List endpoints use the two-step pattern: ids (filtered, ordered, paginated) first, then one hydration query (`loadAggregates`) for the aggregate. Keep it when adding filters.
+- Stock is decremented atomically (`UPDATE ... SET stock = stock - n WHERE stock >= n RETURNING`) inside the order transaction; a failed line throws `InsufficientStockError` and rolls the whole order back. Never read-then-write stock.
+- Seed (`npm run db:seed`) upserts reference data and the admin, and only inserts demo catalog/customers/orders into an **empty** catalog, so re-running never duplicates or overwrites data.
+- Images are stored as `text` holding a URL (`/api/media/images/...` for uploaded ones). `data:` URIs are rejected by the `IsImageReference` validator.
+- **Soft delete.** Categories, products, variants and customers are never physically deleted: orders, carts and pictures refer to them. They have `deleted_at`, every read filters it (`isNull(x.deletedAt)`), and the unique indexes on `code`, `sku` and `lower(email)` are **partial** (`WHERE deleted_at IS NULL`) so a retired value can be reused. When you add a query over these tables, filter `deleted_at` (and think about what an order that points at a retired row should show).
+- **When an order takes stock.** PayPal orders take it when paid. "Contact to pay" orders take **none** while they are pending (the quote only checks the units exist): the admin takes the order by moving it out of `pending` in the back office, which decrements the stock atomically (`409 insufficient_stock` if the units are gone, even for a product retired since: `sellableOnly: false`), and cancelling it gives the units back. `orders.stock_reserved` records whether an order currently holds stock, so nothing is ever returned twice or invented. Orders made in the back office never touch stock.
+- **Orders are never deleted.** There is no delete endpoint; an order is cancelled (`cancelled` status, which gives the reserved stock back). Statuses only move forward (`canMoveTo` in `orders/domain/order.ts`), and the items of an order can only be edited while it is `pending`.
+- **Snapshots.** An order line copies name, sku, image, price, discount and tax when it is created, and the PayPal intent copies them too, so changing or retiring a product never changes a past order.
+
+---
+
+## Files on disk: pictures and order PDFs
+
+Everything lives under `STORAGE_DIR` (no external storage). The `FileStorage` port (`modules/media/domain`) has one adapter, `LocalDiskFileStorage`: keys are validated against a strict pattern, the resolved path must stay inside the root, and writes are atomic (temp file + rename).
+
+- **Pictures**: `POST /api/admin/media/images` (admin, multipart field `file`) decodes the file with `sharp`, accepts only jpeg/png/webp/gif (SVG is refused: it can carry scripts), applies the EXIF rotation, strips metadata, caps the longest side at 1600 px and stores WebP as `images/YYYY/MM/<uuid>.webp`. The database keeps the public URL `/api/media/images/YYYY/MM/<uuid>.webp`, served by `GET` with immutable caching. When a category/product/variant stops using a picture it is deleted from disk only if no live record and no order line references it (`MediaService.releaseUnused`).
+- **Order PDFs**: generated with `pdfkit` right after an order is created (checkout, PayPal capture or back office) and regenerated when an admin edits it; stored as `invoices/YYYY/MM/<number>.pdf`. The document is built from the order's own snapshot (`buildOrderDocument`, pure and tested), drawn by the `OrderDocumentRenderer` port. `GET /api/checkout/orders/:id/pdf` (same visibility as the confirmation) and `GET /api/admin/orders/:id/pdf`. If the file is missing it is rebuilt on demand. Generation never makes an order fail.
+- Standard fonts only: characters outside Latin-1 are drawn as `?`.
+
+## Cart and site content
+
+- **Cart** (`modules/cart`): the signed-in customer's bag in `cart_items` (variant + quantity only). `GET/PUT /api/cart`, `POST /api/cart/merge` (guest bag into the account, quantities add up), `DELETE /api/cart`, and the public `POST /api/cart/price` that prices a guest's bag. Prices, names and availability are read from the catalog on every call; lines that cannot be bought drop out and quantities are trimmed to the stock. Reading never changes what is saved.
+- **Site content** (`modules/content`): the texts the store may edit from the back office (header bar and home page). `CONTENT_KEYS` in `content/domain/content.ts` is the whitelist (keep it in sync with the storefront's `core/model/content.model.ts`); rows are `(key, lang) -> value` in `site_content`. `GET /api/content` is public, `PUT /api/admin/content` is admin-only and a blank value restores the default text. Values are plain text (the storefront escapes them).
+
+---
+
+## HTTP API conventions
+
+- Global prefix `/api`. Public routes are marked `@Public()`; **everything else requires a Bearer token** (global `JwtAuthGuard`). Admin routes live under `/api/admin/*` and are `@Roles(UserRole.Admin)` at the controller level (global `RolesGuard`). A public route still receives `request.user` when a valid token is sent (used by checkout to link an order to an account).
+- Validation: global `ValidationPipe({ whitelist, forbidNonWhitelisted, transform })`. Unknown properties are rejected with 400. DTOs are classes with `class-validator` decorators and sensible defaults; ids in the path use `ParseUUIDPipe`.
+- Pagination: `?page=1&pageSize=10` (max 100) -> `{ items, total, page, pageSize }` (`PageQueryDto`).
+- Dates are ISO strings; ids are UUIDs; JSON is camelCase.
+- Errors are JSON: `{ statusCode, code, message }`. Application code throws `DomainError` subclasses (`EntityNotFoundError` 404, `ConflictError` 409, `InsufficientStockError` 409, `BusinessRuleError` 422, `InvalidCredentialsError` 401, `PaymentGatewayError` 502, `PaymentNotConfiguredError` 503); **never throw `HttpException` outside `presentation/`**. The stable `code` is what clients translate; the `message` is English and for developers.
+- Rate limits: 120 req/min per IP globally, 10/min on login/register, 30/min on checkout. Behind a reverse proxy configure Express `trust proxy` so the real client IP is used.
+- Add `@ApiTags`/`@ApiBearerAuth` to new controllers; the Nest Swagger plugin infers schemas from DTOs.
+
+### Endpoints (summary)
+
+| Area | Routes |
+|---|---|
+| Auth | `POST /auth/register`, `POST /auth/login` (username **or** email), `GET /auth/me` |
+| Reference | `GET /reference-data/{colors,sizes,genders}` |
+| Storefront catalog | `GET /categories`, `/categories/featured`, `/categories/:id`; `GET /products` (shop search: `productName,categoryId,colorId,sizeId,genderCode,orderBy,page,pageSize`), `/products/featured`, `/products/new`, `/products/:id` (published only) |
+| Checkout | `GET /checkout/config`, `POST /checkout/quote`, `POST /checkout/orders` (contact to pay), `POST /checkout/paypal/orders`, `POST /checkout/paypal/orders/:providerOrderId/capture`, `GET /checkout/orders/:id` |
+| Account | `GET/PUT /profile`, `GET /orders/mine` |
+| Back office | `/admin/{categories,products,customers,orders}` (list, get, create, `PUT` update, delete), `GET /admin/customers/all`, `GET /admin/variants/options`, `GET /admin/dashboard` |
+| Ops | `GET /health` (liveness + DB) |
+
+---
+
+## Auth
+
+- Register creates a **customer**; the API never lets a client choose a role. The only admin is created by the seed from env. Passwords: 8-72 chars, bcrypt cost 12 (`bcryptjs`, pure JS so it installs everywhere).
+- Login does not reveal whether the username or the password was wrong and verifies a decoy hash for unknown users so timing does not leak which accounts exist.
+- Access tokens are JWT (HS256) with `sub`, `username`, `role`. The role comes from the token; a revoked/demoted user keeps access until the token expires, so keep `JWT_EXPIRES_IN` short for production and add refresh tokens + a deny-list if you need instant revocation.
+- `GET /auth/me` reloads the user from the database.
+
+---
+
+## Checkout and payments (the part that handles money)
+
+The browser is never trusted for amounts. It sends **variant ids and quantities only**.
+
+1. `QuoteService` loads the variants from the catalog, checks they exist, are active, belong to a published product and have stock, and prices them (`finalPrice` = price + tax, then discount). Shipping and total come from `buildQuote` in integer cents (`itemTotal + shippingCost === total` exactly, which PayPal validates).
+2. **Contact to pay** (`POST /checkout/orders`): `OrderPlacementService` runs one transaction: find-or-create the customer by email, reserve stock, create the order (`pending`, payment `contact` + channel).
+3. **PayPal**: `POST /checkout/paypal/orders` quotes the cart, creates the PayPal order through the `PaymentGateway` port (idempotent `PayPal-Request-Id`) and stores a `checkout_intents` row (items, shipping, quoted amount). `POST .../capture` then:
+   - looks the intent up by PayPal order id (404 if unknown or owned by another user),
+   - returns the existing order if it was already completed (**idempotent**),
+   - atomically `claim`s the intent (`created -> capturing`) so concurrent captures cannot double-process,
+   - captures at PayPal, requires status `completed`, and **verifies captured amount and currency equal the intent** (mismatch: intent `failed`, loud log, `409 amount_mismatch`, no order; money must be refunded manually),
+   - creates the `paid` order, reserves stock and completes the intent in one transaction.
+   - If stock ran out between quote and capture, the payment is real, so the order is saved as `pending` for manual handling (logged as an error) instead of being lost.
+   - Transient failures release the intent (`capturing -> created`) so the buyer can retry safely.
+4. `GET /checkout/orders/:id`: orders of signed-in customers are private to them (and admins); guest orders are readable by their unguessable UUID.
+5. Admin order edits recompute totals server-side, keep the snapshot price of items already on the order, keep the original shipping cost, and **do not touch stock**.
+
+The payment provider is a port (`orders/domain/payment-gateway.ts`); `PaypalPaymentGateway` is plain `fetch` against PayPal Orders v2 with a cached OAuth token and 15 s timeouts. Tests replace the port with `FakePaymentGateway`.
+
+---
+
+## Testing
+
+- **Unit** (`src/**/*.spec.ts`): domain functions and application services with in-memory fakes of the ports (see `auth.service.spec.ts`, `quote.service.spec.ts`), the error filter, env validation. Fast, no I/O.
+- **E2E** (`test/*.e2e-spec.ts`): the real Nest app + real PostgreSQL (`baddies_test`) through HTTP with supertest. They cover auth/roles, catalog search and admin CRUD, business rules, the whole checkout (quote, stock reservation/rollback, contact order, PayPal create/capture/idempotency/amount mismatch/out-of-stock after payment, privacy of orders) and profile. `createTestApp()` builds the app with `FakePaymentGateway`; tests create their own variants (`createVariant`) so they never depend on each other's data.
+- When you add behavior, add the unit test for the rule and an e2e for the HTTP flow. A bug fix starts with a failing test.
+
+---
+
+## Adding a feature (checklist)
+
+1. Schema change? Edit `schema.ts`, `npm run db:generate`, review SQL, `npm run db:migrate` (+ update the seed if demo data helps).
+2. Domain: model + port in `domain/` (+ pure functions with a spec).
+3. Application service enforcing the rules with `DomainError`s.
+4. Adapter in `infrastructure/` and the binding in the module.
+5. DTO + controller (`@Public()` / `@Roles()` decided explicitly; every new route is private by default).
+6. Specs: unit for the rule, e2e for the route (including 401/403/400 cases).
+7. `npm run typecheck && npm run lint && npm test && npm run test:e2e`.
+8. If the response shape changed, update the front-end port/adapter (`../cloudshop/src/app/infrastructure/http`) and its spec.
+
+## Forbidden patterns
+
+| Forbidden | Use instead |
+|---|---|
+| Business rules in controllers or repositories | application services |
+| Drizzle / SQL / `Database` outside `infrastructure/` and `database/` | a port + adapter |
+| Importing another module's `infrastructure/` | the port that module exports |
+| `HttpException` thrown from application/domain | `DomainError` subclasses |
+| Trusting client-sent prices, totals, roles or user ids | recompute on the server; take the user from the token |
+| Float math on money | integer cents helpers |
+| Read-then-write on stock or any counter | one atomic `UPDATE ... WHERE` |
+| `DELETE FROM` on categories, products, variants, customers or orders | soft delete (`deleted_at`) / cancel the order |
+| A query over soft-deletable tables without `deleted_at IS NULL` | filter it |
+| Writing uploaded files anywhere but through `FileStorage` | the port |
+| Letting an admin type any translation key into the content manager | the `CONTENT_KEYS` whitelist |
+| `Promise.all` on `database.client` | sequential awaits |
+| A new route without an explicit `@Public()` or `@Roles()` decision | private by default; decide on purpose |
+| Missing `.js` in a relative import | add it |
+| `synchronize`/`drizzle-kit push` against shared databases | generated, reviewed migrations |
+| Secrets or `.env*` in git | `.env.example` only |
+| Logging passwords, tokens, PayPal secrets or full card/PII payloads | log ids and codes |
+
+## PR checklist
+
+- [ ] New routes: auth/roles decided, DTO validated, Swagger tags
+- [ ] Layer rules respected (no ORM in application, no cross-module infrastructure imports)
+- [ ] Migration generated and reviewed (if the schema changed)
+- [ ] Unit + e2e tests added; `npm run typecheck`, `lint`, `test`, `test:e2e` pass
+- [ ] Money handled in cents; stock changes atomic and transactional
+- [ ] No new `any`; no secrets; error `code`s documented if clients must translate them
+- [ ] Front-end adapter/spec updated if a response shape changed

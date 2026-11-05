@@ -1,0 +1,1 @@
+ALTER TABLE "orders" ADD COLUMN "invoice_key" varchar(160);

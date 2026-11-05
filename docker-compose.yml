@@ -1,0 +1,68 @@
+name: baddies
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: baddies-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: baddies
+      POSTGRES_PASSWORD: baddies
+      POSTGRES_DB: baddies
+    ports:
+      - '5433:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U baddies -d baddies']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Optional: the API itself in a container (`docker compose --profile app up --build`).
+  # Day-to-day development runs the API on the host (`npm run start:dev`) and only the database in Docker.
+  api:
+    profiles: ['app']
+    build: .
+    container_name: baddies-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3100
+      DATABASE_URL: postgresql://baddies:baddies@db:5432/baddies
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET to a random string of at least 32 characters}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD to a strong password (12+ characters)}
+      STORAGE_DIR: /app/storage
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4200}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      PAYPAL_ENV: ${PAYPAL_ENV:-sandbox}
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+    volumes:
+      - api-storage:/app/storage
+    ports:
+      - '3100:3100'
+
+  # One-off job that creates/updates the tables and the admin account: `docker compose --profile app run --rm migrate`.
+  migrate:
+    profiles: ['app']
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://baddies:baddies@db:5432/baddies
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET to a random string of at least 32 characters}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD to a strong password (12+ characters)}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4200}
+    command: ['sh', '-c', 'node dist/database/migrate.js && node dist/database/seed/seed.js']
+
+volumes:
+  db-data:
+  api-storage:

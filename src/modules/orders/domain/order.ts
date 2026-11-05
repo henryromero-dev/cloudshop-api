@@ -1,0 +1,126 @@
+import { Audit } from '../../../common/domain/audit.js';
+import { CustomerDetails } from '../../../common/domain/customer-details.js';
+import { Page, PageRequest } from '../../../common/domain/page.js';
+
+export const OrderStatus = {
+  Pending: 'pending',
+  Paid: 'paid',
+  Shipped: 'shipped',
+  Delivered: 'delivered',
+  Cancelled: 'cancelled',
+} as const;
+export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
+
+const PROGRESS: Record<string, number> = { pending: 0, paid: 1, shipped: 2, delivered: 3 };
+
+/**
+ * Orders only move forward (pending, paid, shipped, delivered) and can be cancelled until they are delivered.
+ * Delivered and cancelled orders are final.
+ */
+export function canMoveTo(from: OrderStatus, to: OrderStatus): boolean {
+  if (from === to) return true;
+  if (from === OrderStatus.Cancelled || from === OrderStatus.Delivered) return false;
+  if (to === OrderStatus.Cancelled) return true;
+  return PROGRESS[to] > PROGRESS[from];
+}
+
+export const PaymentMethod = {
+  PayPal: 'paypal',
+  Contact: 'contact',
+} as const;
+export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
+
+export const ContactChannel = {
+  Email: 'email',
+  Phone: 'phone',
+  Whatsapp: 'whatsapp',
+} as const;
+export type ContactChannel = (typeof ContactChannel)[keyof typeof ContactChannel];
+
+export type ShippingDetails = CustomerDetails;
+
+export interface OrderItem {
+  id: string;
+  variantId: string | null;
+  name: string;
+  sku: string;
+  image: string;
+  quantity: number;
+  price: number;
+  discount: number;
+  tax: number;
+  total: number;
+}
+
+export type NewOrderItem = Omit<OrderItem, 'id'>;
+
+export interface OrderShipping {
+  cost: number;
+  details: ShippingDetails;
+}
+
+export interface OrderPayment {
+  method: PaymentMethod;
+  transactionId: string | null;
+  payerEmail: string | null;
+  contactChannel: ContactChannel | null;
+}
+
+export interface OrderTotals {
+  subtotal: number;
+  discount: number;
+  tax: number;
+  total: number;
+}
+
+export interface Order extends Audit, OrderTotals {
+  id: string;
+  number: string;
+  customerId: string | null;
+  userId: string | null;
+  status: OrderStatus;
+  items: OrderItem[];
+  shipping: OrderShipping | null;
+  payment: OrderPayment | null;
+  /** Whether the order is currently holding units of stock (see `OrdersAdminService.update`). */
+  stockReserved: boolean;
+}
+
+export interface OrderSummary {
+  id: string;
+  number: string;
+  customerName: string;
+  status: OrderStatus;
+  total: number;
+  createdAt: Date;
+}
+
+export interface NewOrder extends OrderTotals {
+  customerId: string | null;
+  userId: string | null;
+  status: OrderStatus;
+  items: NewOrderItem[];
+  shipping: OrderShipping | null;
+  payment: OrderPayment | null;
+  stockReserved: boolean;
+}
+
+/**
+ * Fields an admin can change on an existing order. Shipping and payment are immutable snapshots.
+ */
+export interface OrderUpdate extends OrderTotals {
+  customerId: string | null;
+  status: OrderStatus;
+  items: NewOrderItem[];
+  stockReserved: boolean;
+}
+
+export abstract class OrderRepository {
+  public abstract list(request: PageRequest): Promise<Page<OrderSummary>>;
+  public abstract listByUser(userId: string): Promise<Order[]>;
+  public abstract findById(id: string): Promise<Order | null>;
+  public abstract create(order: NewOrder, actor: string): Promise<Order>;
+  public abstract update(id: string, update: OrderUpdate, actor: string): Promise<Order | null>;
+  public abstract findInvoiceKey(id: string): Promise<string | null>;
+  public abstract saveInvoiceKey(id: string, key: string): Promise<void>;
+}
