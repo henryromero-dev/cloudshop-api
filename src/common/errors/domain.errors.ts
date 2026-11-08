@@ -71,3 +71,10 @@ export class MailDeliveryError extends DomainError {
     super(message, 'mail_delivery_failed');
   }
 }
+
+/** The store is "under construction": no new purchase can be started (payments already underway still finish). */
+export class StoreClosedError extends DomainError {
+  constructor() {
+    super('The store is under construction and is not taking orders right now', 'store_closed');
+  }
+}

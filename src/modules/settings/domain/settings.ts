@@ -16,6 +16,8 @@ export type SocialLinks = Record<SocialNetwork, string | null>;
  */
 export const SettingKey = {
   OrderNotificationEmail: 'orders.notification_email',
+  /** "true" while the storefront is closed for visitors; the row does not exist otherwise. */
+  Maintenance: 'site.maintenance',
 } as const;
 export type SettingKey =
   | (typeof SettingKey)[keyof typeof SettingKey]

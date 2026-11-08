@@ -53,6 +53,25 @@ describe('SettingsService', () => {
     expect((await service.socialLinks()).instagram).toBe('https://instagram.com/baddies');
   });
 
+  it('is off until an admin turns the under construction mode on, and off again clears it', async () => {
+    expect(await service.maintenance()).toBe(false);
+
+    expect(await service.updateMaintenance(true, 'admin')).toBe(true);
+    expect(await service.maintenance()).toBe(true);
+    expect(store.actors.get('site.maintenance')).toBe('admin');
+
+    expect(await service.updateMaintenance(false, 'admin')).toBe(false);
+    expect(store.values.has('site.maintenance')).toBe(false);
+  });
+
+  it('keeps the mode apart from the other settings', async () => {
+    await service.update({ orderNotificationEmail: 'owner@example.com' }, 'admin');
+    await service.updateMaintenance(true, 'admin');
+    await service.update({ orderNotificationEmail: null }, 'admin');
+
+    expect(await service.maintenance()).toBe(true);
+  });
+
   it('trims the links, and clears a network that comes in blank', async () => {
     await service.updateSocialLinks({ instagram: ' https://instagram.com/a ', tiktok: 'https://tiktok.com/@a', facebook: null, pinterest: null }, 'admin');
     expect(store.values.get('social.instagram')).toBe('https://instagram.com/a');

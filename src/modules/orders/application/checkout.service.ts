@@ -8,8 +8,10 @@ import {
   EntityNotFoundError,
   InsufficientStockError,
   PaymentNotConfiguredError,
+  StoreClosedError,
 } from '../../../common/errors/domain.errors.js';
 import { ProductRepository } from '../../catalog/domain/product.js';
+import { SettingsService } from '../../settings/application/settings.service.js';
 import { finalPrice } from '../../catalog/domain/pricing.js';
 import {
   CHECKOUT_POLICY,
@@ -69,6 +71,7 @@ export class CheckoutService {
     private readonly orders: OrderRepository,
     private readonly products: ProductRepository,
     private readonly documents: OrderDocumentsService,
+    private readonly settings: SettingsService,
     @Inject(CHECKOUT_POLICY) private readonly policy: CheckoutPolicy,
   ) {}
 
@@ -90,6 +93,7 @@ export class CheckoutService {
     },
     user?: AuthenticatedUser,
   ): Promise<Order> {
+    await this.requireOpen(user);
     const quote = await this.quotes.quote(command.items);
     return this.placement.place({
       lines: quote.lines,
@@ -114,6 +118,7 @@ export class CheckoutService {
     command: { items: CartItem[]; shipping: ShippingDetails },
     user?: AuthenticatedUser,
   ): Promise<PaypalPaymentCreated> {
+    await this.requireOpen(user);
     const quote = await this.quotes.quote(command.items);
     const payment = await this.gateway.createPayment({
       reference: randomUUID(),
@@ -159,6 +164,7 @@ export class CheckoutService {
     },
     user?: AuthenticatedUser,
   ): Promise<BinancePaymentCreated> {
+    await this.requireOpen(user);
     if (!this.binance.enabled) {
       throw new PaymentNotConfiguredError();
     }
@@ -261,6 +267,17 @@ export class CheckoutService {
       this.logger.warn(
         `Binance notification for ${reference} did not complete an order: ${(error as Error).message}`,
       );
+    }
+  }
+
+  /**
+   * While the store is "under construction" nobody can start a purchase, except an admin (who sees the store and can
+   * try the checkout). Only the *start* of a purchase is checked: a payment already underway (PayPal approved,
+   * Binance paid) must still finish, or the customer would have paid and have no order.
+   */
+  private async requireOpen(user?: AuthenticatedUser): Promise<void> {
+    if (user?.role !== UserRole.Admin && (await this.settings.maintenance())) {
+      throw new StoreClosedError();
     }
   }
 

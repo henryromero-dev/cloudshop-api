@@ -34,6 +34,20 @@ export class SettingsService {
     return (await this.get()).orderNotificationEmail;
   }
 
+  /** Whether the storefront is closed for visitors ("under construction"). Off unless an admin turned it on. */
+  public async maintenance(): Promise<boolean> {
+    return (await this.settings.findAll()).get(SettingKey.Maintenance) === 'true';
+  }
+
+  public async updateMaintenance(enabled: boolean, actor: string): Promise<boolean> {
+    if (enabled) {
+      await this.settings.upsert(SettingKey.Maintenance, 'true', actor);
+    } else {
+      await this.settings.remove(SettingKey.Maintenance);
+    }
+    return this.maintenance();
+  }
+
   /** The footer's links. A network without an address is `null`, so the storefront leaves it out. */
   public async socialLinks(): Promise<SocialLinks> {
     const stored = await this.settings.findAll();

@@ -11,6 +11,7 @@ import {
   InvalidCredentialsError,
   PaymentGatewayError,
   PaymentNotConfiguredError,
+  StoreClosedError,
   UnsupportedFileError,
 } from './domain.errors.js';
 
@@ -33,7 +34,9 @@ function statusOf(error: DomainError): number {
   if (error instanceof InvalidCredentialsError) return HttpStatus.UNAUTHORIZED;
   if (error instanceof BusinessRuleError) return HttpStatus.UNPROCESSABLE_ENTITY;
   if (error instanceof UnsupportedFileError) return HttpStatus.UNSUPPORTED_MEDIA_TYPE;
-  if (error instanceof CaptchaUnavailableError) return HttpStatus.SERVICE_UNAVAILABLE;
+  if (error instanceof CaptchaUnavailableError || error instanceof StoreClosedError) {
+    return HttpStatus.SERVICE_UNAVAILABLE;
+  }
   if (error instanceof PaymentNotConfiguredError) return HttpStatus.SERVICE_UNAVAILABLE;
   if (error instanceof PaymentGatewayError) return HttpStatus.BAD_GATEWAY;
   return HttpStatus.INTERNAL_SERVER_ERROR;

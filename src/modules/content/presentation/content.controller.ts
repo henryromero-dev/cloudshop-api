@@ -6,6 +6,7 @@ import type { AuthenticatedUser } from '../../../common/auth/roles.js';
 import { ContentService } from '../application/content.service.js';
 import { SettingsService } from '../../settings/application/settings.service.js';
 import { SaveContentDto } from './content.dto.js';
+import { SaveMaintenanceDto } from './maintenance.dto.js';
 import { SaveSocialLinksDto } from './social-links.dto.js';
 
 @ApiTags('content')
@@ -28,6 +29,12 @@ export class ContentController {
   public socialLinks() {
     return this.settings.socialLinks();
   }
+
+  /** Whether the storefront is "under construction" for visitors. The storefront reads it before drawing anything. */
+  @Get('maintenance')
+  public async maintenance() {
+    return { enabled: await this.settings.maintenance() };
+  }
 }
 
 @ApiTags('admin / content')
@@ -39,6 +46,14 @@ export class AdminContentController {
     private readonly content: ContentService,
     private readonly settings: SettingsService,
   ) {}
+
+  @Put('maintenance')
+  public async saveMaintenance(
+    @Body() body: SaveMaintenanceDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return { enabled: await this.settings.updateMaintenance(body.enabled, user.username) };
+  }
 
   @Put('social')
   public saveSocialLinks(
