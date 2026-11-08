@@ -8,6 +8,8 @@ export interface CustomerDetails {
   phone: string;
   address: string;
   city: string;
+  /** State of the address. Empty only on records from before the field existed. */
+  state: string;
   zip: string;
   country: string;
 }

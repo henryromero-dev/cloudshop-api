@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { TestContext, createTestApp, uniqueName } from './support/test-app.js';
 
 describe('Auth', () => {
@@ -22,6 +22,37 @@ describe('Auth', () => {
     expect(body.accessToken).toEqual(expect.any(String));
     expect(body.user).toMatchObject({ username, role: 'customer', email: `${username}@example.com` });
     expect(body.user.passwordHash).toBeUndefined();
+  });
+
+  describe('sign-up bot check', () => {
+    afterEach(() => ctx.captcha.disable());
+
+    it('advertises no site key while the check is off', async () => {
+      const { body } = await ctx.http().get('/api/auth/config').expect(200);
+      expect(body).toEqual({ captchaSiteKey: null });
+    });
+
+    it('advertises the site key once the check is on', async () => {
+      ctx.captcha.enable();
+      const { body } = await ctx.http().get('/api/auth/config').expect(200);
+      expect(body).toEqual({ captchaSiteKey: 'test-site-key' });
+    });
+
+    it('registers with a genuine token and rejects a missing or fake one with 422', async () => {
+      ctx.captcha.enable();
+      const username = uniqueName('human');
+
+      const missing = await ctx.http().post('/api/auth/register').send({ username, password: 'secret-pass-1' }).expect(422);
+      expect(missing.body.code).toBe('captcha_failed');
+      await ctx.http().post('/api/auth/register').send({ username, password: 'secret-pass-1', captchaToken: 'forged' }).expect(422);
+
+      await ctx.http().post('/api/auth/register').send({ username, password: 'secret-pass-1', captchaToken: 'valid-token' }).expect(201);
+    });
+
+    it('does not require a token for login', async () => {
+      ctx.captcha.enable();
+      await ctx.http().post('/api/auth/login').send({ username: 'admin', password: 'admin123' }).expect(200);
+    });
   });
 
   it('rejects duplicate usernames case-insensitively and weak passwords', async () => {

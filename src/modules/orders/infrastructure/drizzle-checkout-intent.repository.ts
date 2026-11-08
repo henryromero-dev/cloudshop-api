@@ -16,7 +16,7 @@ const toDomain = (row: IntentRow): CheckoutIntent => ({
   providerOrderId: row.providerOrderId,
   status: row.status,
   items: row.items,
-  shipping: row.shipping,
+  shipping: { ...row.shipping, state: row.shipping.state ?? '' },
   shippingCost: row.shippingCost,
   amount: row.amount,
   currency: row.currency,
@@ -31,11 +31,16 @@ export class DrizzleCheckoutIntentRepository extends CheckoutIntentRepository {
   }
 
   public async create(intent: NewCheckoutIntent): Promise<CheckoutIntent> {
-    const [row] = await this.database.client.insert(checkoutIntents).values(intent).returning();
+    const [row] = await this.database.client
+      .insert(checkoutIntents)
+      .values(intent)
+      .returning();
     return toDomain(row);
   }
 
-  public async findByProviderOrderId(providerOrderId: string): Promise<CheckoutIntent | null> {
+  public async findByProviderOrderId(
+    providerOrderId: string,
+  ): Promise<CheckoutIntent | null> {
     const [row] = await this.database.client
       .select()
       .from(checkoutIntents)
@@ -54,7 +59,10 @@ export class DrizzleCheckoutIntentRepository extends CheckoutIntentRepository {
           eq(checkoutIntents.id, id),
           or(
             eq(checkoutIntents.status, 'created'),
-            and(eq(checkoutIntents.status, 'capturing'), lt(checkoutIntents.claimedAt, staleBefore)),
+            and(
+              eq(checkoutIntents.status, 'capturing'),
+              lt(checkoutIntents.claimedAt, staleBefore),
+            ),
           ),
         ),
       )
@@ -66,7 +74,12 @@ export class DrizzleCheckoutIntentRepository extends CheckoutIntentRepository {
     await this.database.client
       .update(checkoutIntents)
       .set({ status: 'created' })
-      .where(and(eq(checkoutIntents.id, id), eq(checkoutIntents.status, 'capturing')));
+      .where(
+        and(
+          eq(checkoutIntents.id, id),
+          eq(checkoutIntents.status, 'capturing'),
+        ),
+      );
   }
 
   public async fail(id: string): Promise<void> {

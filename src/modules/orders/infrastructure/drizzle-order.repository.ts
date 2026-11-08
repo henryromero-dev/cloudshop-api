@@ -16,7 +16,10 @@ const ORDER_NUMBER_PREFIX = 'BD-';
 
 const loadWithItems = (executor: Executor) => ({
   one: (id: string) =>
-    executor.query.orders.findFirst({ where: eq(orders.id, id), with: { items: true } }),
+    executor.query.orders.findFirst({
+      where: eq(orders.id, id),
+      with: { items: true },
+    }),
   byUser: (userId: string) =>
     executor.query.orders.findMany({
       where: eq(orders.userId, userId),
@@ -25,7 +28,9 @@ const loadWithItems = (executor: Executor) => ({
     }),
 });
 
-type OrderAggregate = NonNullable<Awaited<ReturnType<ReturnType<typeof loadWithItems>['one']>>>;
+type OrderAggregate = NonNullable<
+  Awaited<ReturnType<ReturnType<typeof loadWithItems>['one']>>
+>;
 
 const toDomain = (row: OrderAggregate): Order => ({
   id: row.id,
@@ -49,7 +54,12 @@ const toDomain = (row: OrderAggregate): Order => ({
   discount: row.discount,
   tax: row.tax,
   total: row.total,
-  shipping: row.shipping ? { cost: row.shippingCost, details: row.shipping } : null,
+  shipping: row.shipping
+    ? {
+        cost: row.shippingCost,
+        details: { ...row.shipping, state: row.shipping.state ?? '' },
+      }
+    : null,
   payment: row.paymentMethod
     ? {
         method: row.paymentMethod,
@@ -122,7 +132,9 @@ export class DrizzleOrderRepository extends OrderRepository {
   public async create(order: NewOrder, actor: string): Promise<Order> {
     const id = await this.database.transaction(async () => {
       const db = this.database.client;
-      const [{ next }] = (await db.execute(sql`select nextval('order_number_seq') as next`)).rows as {
+      const [{ next }] = (
+        await db.execute(sql`select nextval('order_number_seq') as next`)
+      ).rows as {
         next: string;
       }[];
 
@@ -157,7 +169,11 @@ export class DrizzleOrderRepository extends OrderRepository {
     return (await this.findById(id)) as Order;
   }
 
-  public async update(id: string, update: OrderUpdate, actor: string): Promise<Order | null> {
+  public async update(
+    id: string,
+    update: OrderUpdate,
+    actor: string,
+  ): Promise<Order | null> {
     const found = await this.database.transaction(async () => {
       const db = this.database.client;
       const rows = await db
@@ -197,6 +213,9 @@ export class DrizzleOrderRepository extends OrderRepository {
   }
 
   public async saveInvoiceKey(id: string, key: string): Promise<void> {
-    await this.database.client.update(orders).set({ invoiceKey: key }).where(eq(orders.id, id));
+    await this.database.client
+      .update(orders)
+      .set({ invoiceKey: key })
+      .where(eq(orders.id, id));
   }
 }

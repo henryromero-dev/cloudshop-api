@@ -46,11 +46,25 @@ export class PaypalPaymentRequestDto extends QuoteRequestDto {
   public shipping!: CustomerDetailsDto;
 }
 
+export class BinancePaymentRequestDto extends QuoteRequestDto {
+  @ValidateNested()
+  @Type(() => CustomerDetailsDto)
+  public shipping!: CustomerDetailsDto;
+}
+
 export class AdminOrderItemDto {
   @IsUUID() public variantId!: string;
   @IsInt() @Min(1) @Max(10_000) public quantity!: number;
-  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) public discount?: number;
-  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) public tax?: number;
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  public discount?: number;
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  public tax?: number;
 }
 
 export class AdminOrderBodyDto {

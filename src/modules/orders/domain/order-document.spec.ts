@@ -9,7 +9,18 @@ const order = (overrides: Partial<Order> = {}): Order => ({
   userId: null,
   status: 'paid',
   items: [
-    { id: 'i-1', variantId: 'v-1', name: 'Classic Crew Tee', sku: 'P01-BLK-S', image: '', quantity: 2, price: 44, discount: 0, tax: 0, total: 88 },
+    {
+      id: 'i-1',
+      variantId: 'v-1',
+      name: 'Classic Crew Tee',
+      sku: 'P01-BLK-S',
+      image: '',
+      quantity: 2,
+      price: 44,
+      discount: 0,
+      tax: 0,
+      total: 88,
+    },
   ],
   subtotal: 88,
   discount: 0,
@@ -17,9 +28,24 @@ const order = (overrides: Partial<Order> = {}): Order => ({
   total: 93.99,
   shipping: {
     cost: 5.99,
-    details: { email: 'bea@example.com', firstName: 'Bea', lastName: 'Buyer', phone: '+1 555 0000', address: '1 Main St', city: 'Austin', zip: '73301', country: 'US' },
+    details: {
+      email: 'bea@example.com',
+      firstName: 'Bea',
+      lastName: 'Buyer',
+      phone: '+1 555 0000',
+      address: 'Av. Principal 1',
+      city: 'Caracas',
+      state: 'Distrito Capital',
+      zip: '1010',
+      country: 'VE',
+    },
   },
-  payment: { method: 'paypal', transactionId: 'TX-123', payerEmail: 'payer@example.com', contactChannel: null },
+  payment: {
+    method: 'paypal',
+    transactionId: 'TX-123',
+    payerEmail: 'payer@example.com',
+    contactChannel: null,
+  },
   createdAt: new Date('2026-11-04T16:30:00Z'),
   updatedAt: new Date('2026-11-04T16:30:00Z'),
   stockReserved: false,
@@ -30,16 +56,27 @@ const order = (overrides: Partial<Order> = {}): Order => ({
 
 describe('buildOrderDocument', () => {
   it('describes a paid PayPal storefront order', () => {
-    const model = buildOrderDocument({ order: order(), currency: 'USD', fallbackCustomer: null });
+    const model = buildOrderDocument({
+      order: order(),
+      currency: 'USD',
+      fallbackCustomer: null,
+    });
 
     expect(model).toMatchObject({
       storeName: 'Baddies',
       orderNumber: 'BD-1001',
       status: 'Paid',
       issuedAt: 'Nov 4, 2026, 4:30 PM UTC',
-      customer: { name: 'Bea Buyer', email: 'bea@example.com', phone: '+1 555 0000' },
-      shipTo: ['Bea Buyer', '1 Main St', '73301 Austin', 'US'],
-      payment: { method: 'PayPal', details: ['Transaction TX-123', 'Payer payer@example.com'] },
+      customer: {
+        name: 'Bea Buyer',
+        email: 'bea@example.com',
+        phone: '+1 555 0000',
+      },
+      shipTo: ['Bea Buyer', 'Av. Principal 1', 'Caracas, Distrito Capital 1010', 'VE'],
+      payment: {
+        method: 'PayPal',
+        details: ['Transaction TX-123', 'Payer payer@example.com'],
+      },
     });
     expect(model.items[0]).toEqual({
       name: 'Classic Crew Tee',
@@ -57,9 +94,23 @@ describe('buildOrderDocument', () => {
     ]);
   });
 
+  it('reads an order from before the state existed without a stray comma', () => {
+    const legacy = order();
+    legacy.shipping!.details.state = '';
+
+    const model = buildOrderDocument({ order: legacy, currency: 'USD', fallbackCustomer: null });
+
+    expect(model.shipTo[2]).toBe('Caracas 1010');
+  });
+
   it('shows free shipping, discount and tax lines only when they apply', () => {
     const model = buildOrderDocument({
-      order: order({ discount: 12.5, tax: 4, total: 79.5, shipping: { ...order().shipping!, cost: 0 } }),
+      order: order({
+        discount: 12.5,
+        tax: 4,
+        total: 79.5,
+        shipping: { ...order().shipping!, cost: 0 },
+      }),
       currency: 'USD',
       fallbackCustomer: null,
     });
@@ -75,20 +126,35 @@ describe('buildOrderDocument', () => {
 
   it('describes a contact-to-pay order as pending payment', () => {
     const model = buildOrderDocument({
-      order: order({ status: 'pending', payment: { method: 'contact', transactionId: null, payerEmail: null, contactChannel: 'whatsapp' } }),
+      order: order({
+        status: 'pending',
+        payment: {
+          method: 'contact',
+          transactionId: null,
+          payerEmail: null,
+          contactChannel: 'whatsapp',
+        },
+      }),
       currency: 'USD',
       fallbackCustomer: null,
     });
 
     expect(model.status).toBe('Pending');
-    expect(model.payment).toEqual({ method: 'Contact to pay', details: ['We will contact you via whatsapp', 'Payment pending'] });
+    expect(model.payment).toEqual({
+      method: 'Contact to pay',
+      details: ['We will contact you via whatsapp', 'Payment pending'],
+    });
   });
 
   it('falls back to the customer record for back-office orders without a shipping snapshot', () => {
     const model = buildOrderDocument({
       order: order({ shipping: null, payment: null }),
       currency: 'USD',
-      fallbackCustomer: { name: 'Emma Johnson', email: 'emma@example.com', phone: '+1 555 0101' },
+      fallbackCustomer: {
+        name: 'Emma Johnson',
+        email: 'emma@example.com',
+        phone: '+1 555 0101',
+      },
     });
 
     expect(model.customer.name).toBe('Emma Johnson');
@@ -98,7 +164,11 @@ describe('buildOrderDocument', () => {
   });
 
   it('formats money in the store currency', () => {
-    const model = buildOrderDocument({ order: order(), currency: 'EUR', fallbackCustomer: null });
+    const model = buildOrderDocument({
+      order: order(),
+      currency: 'EUR',
+      fallbackCustomer: null,
+    });
     expect(model.items[0].unitPrice).toBe('€44.00');
   });
 });

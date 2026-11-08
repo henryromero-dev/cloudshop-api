@@ -23,6 +23,10 @@ export interface CapturedPayment {
 }
 
 export abstract class PaymentGateway {
-  public abstract createPayment(request: PaymentRequest): Promise<CreatedPayment>;
-  public abstract capturePayment(providerOrderId: string): Promise<CapturedPayment>;
+  public abstract createPayment(
+    request: PaymentRequest,
+  ): Promise<CreatedPayment>;
+  public abstract capturePayment(
+    providerOrderId: string,
+  ): Promise<CapturedPayment>;
 }

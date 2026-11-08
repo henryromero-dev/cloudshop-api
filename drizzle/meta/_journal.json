@@ -50,6 +50,34 @@
       "when": 1793830548619,
       "tag": "0006_stock_reserved",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793841762247,
+      "tag": "0007_binance_payment",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793841864279,
+      "tag": "0008_intent_currency_length",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794154054802,
+      "tag": "0009_site_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794157245390,
+      "tag": "0010_profile_state",
+      "breakpoints": true
     }
   ]
 }

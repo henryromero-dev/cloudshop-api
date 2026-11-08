@@ -5,7 +5,10 @@ import { FileStorage } from '../../media/domain/file-storage.js';
 import { CHECKOUT_POLICY } from '../domain/checkout.js';
 import type { CheckoutPolicy } from '../domain/checkout.js';
 import { Order, OrderRepository } from '../domain/order.js';
-import { OrderDocumentRenderer, buildOrderDocument } from '../domain/order-document.js';
+import {
+  OrderDocumentRenderer,
+  buildOrderDocument,
+} from '../domain/order-document.js';
 
 const SAFE_ORDER_NUMBER = /^[A-Za-z]{1,6}-\d{1,12}$/;
 
@@ -38,7 +41,9 @@ export class OrderDocumentsService {
     try {
       await this.generate(order);
     } catch (error) {
-      this.logger.error(`Could not generate the PDF of order ${order.number}: ${String(error)}`);
+      this.logger.error(
+        `Could not generate the PDF of order ${order.number}: ${String(error)}`,
+      );
     }
   }
 
@@ -59,12 +64,18 @@ export class OrderDocumentsService {
     if (!SAFE_ORDER_NUMBER.test(order.number)) {
       throw new Error(`Unexpected order number format: ${order.number}`);
     }
-    const customer = order.customerId ? await this.customers.findById(order.customerId) : null;
+    const customer = order.customerId
+      ? await this.customers.findById(order.customerId)
+      : null;
     const model = buildOrderDocument({
       order,
       currency: this.policy.currency,
       fallbackCustomer: customer
-        ? { name: `${customer.firstName} ${customer.lastName}`, email: customer.email, phone: customer.phone }
+        ? {
+            name: `${customer.firstName} ${customer.lastName}`,
+            email: customer.email,
+            phone: customer.phone,
+          }
         : null,
     });
     const data = await this.renderer.render(model);

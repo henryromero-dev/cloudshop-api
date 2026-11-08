@@ -29,26 +29,40 @@ export class QuoteService {
   public async quote(items: CartItem[]): Promise<Quote> {
     const quantities = new Map<string, number>();
     for (const item of items) {
-      quantities.set(item.variantId, (quantities.get(item.variantId) ?? 0) + item.quantity);
+      quantities.set(
+        item.variantId,
+        (quantities.get(item.variantId) ?? 0) + item.quantity,
+      );
     }
     if (!quantities.size) {
       throw new BusinessRuleError('The cart is empty', 'empty_cart');
     }
 
-    const found = await this.products.findPurchasableVariants([...quantities.keys()]);
+    const found = await this.products.findPurchasableVariants([
+      ...quantities.keys(),
+    ]);
     const byId = new Map(found.map((variant) => [variant.variantId, variant]));
 
     const lines: QuoteLine[] = [];
     for (const [variantId, quantity] of quantities) {
       const variant = byId.get(variantId);
       if (!variant) {
-        throw new BusinessRuleError(`Unknown variant ${variantId}`, 'unknown_variant');
+        throw new BusinessRuleError(
+          `Unknown variant ${variantId}`,
+          'unknown_variant',
+        );
       }
       if (!variant.active || !variant.published) {
-        throw new BusinessRuleError(`${variant.name} is not available`, 'variant_unavailable');
+        throw new BusinessRuleError(
+          `${variant.name} is not available`,
+          'variant_unavailable',
+        );
       }
       if (quantity > MAX_LINE_QUANTITY) {
-        throw new BusinessRuleError(`At most ${MAX_LINE_QUANTITY} units per item`, 'quantity_too_high');
+        throw new BusinessRuleError(
+          `At most ${MAX_LINE_QUANTITY} units per item`,
+          'quantity_too_high',
+        );
       }
       if (variant.stock < quantity) {
         throw new InsufficientStockError(variantId);

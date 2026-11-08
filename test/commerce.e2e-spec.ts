@@ -59,7 +59,13 @@ describe('Commerce', () => {
   describe('config', () => {
     it('publishes the shipping rules and hides PayPal until it is configured', async () => {
       const { body } = await ctx.http().get('/api/checkout/config').expect(200);
-      expect(body).toEqual({ currency: 'USD', freeShippingThreshold: 75, flatShippingCost: 5.99, paypalClientId: null });
+      expect(body).toEqual({
+        currency: 'USD',
+        freeShippingThreshold: 75,
+        flatShippingCost: 5.99,
+        paypalClientId: null,
+        binanceEnabled: false,
+      });
     });
   });
 
@@ -185,6 +191,23 @@ describe('Commerce', () => {
         .post('/api/checkout/orders')
         .send({ items: [{ variantId: variant.id, quantity: 1 }], shipping: { ...shipping, email: 'nope', country: 'ZZZ' }, contactChannel: 'email' });
       expect(invalid.status).toBe(400);
+    });
+
+    it('refuses a state that is not Venezuelan and keeps the chosen one on the order', async () => {
+      const variant = await createVariant(2, 40);
+      const place = (state: string) =>
+        ctx
+          .http()
+          .post('/api/checkout/orders')
+          .send({ items: [{ variantId: variant.id, quantity: 1 }], shipping: { ...shipping, state }, contactChannel: 'email' });
+
+      await place('Texas').expect(400);
+
+      const { body } = await place('Zulia').expect(201);
+      expect(body.shipping.details).toMatchObject({ state: 'Zulia', country: 'VE' });
+
+      const stored = await ctx.http().get(`/api/checkout/orders/${body.id}`).expect(200);
+      expect(stored.body.shipping.details.state).toBe('Zulia');
     });
   });
 
@@ -318,14 +341,34 @@ describe('Commerce', () => {
 
       await ctx.http().get('/api/profile').expect(401);
       const empty = await ctx.http().get('/api/profile').set(auth).expect(200);
-      expect(empty.body).toMatchObject({ email: buyer.user.email, firstName: '', country: 'US' });
+      expect(empty.body).toMatchObject({ email: buyer.user.email, firstName: '', state: '', country: 'VE' });
 
       await ctx.http().put('/api/profile').set(auth).send({ ...shipping, email: 'not-an-email' }).expect(400);
-      const saved = await ctx.http().put('/api/profile').set(auth).send({ ...shipping, city: 'Madrid', country: 'ES' }).expect(200);
-      expect(saved.body).toMatchObject({ city: 'Madrid', country: 'ES' });
+      const saved = await ctx.http().put('/api/profile').set(auth).send({ ...shipping, city: 'Valencia', state: 'Carabobo' }).expect(200);
+      expect(saved.body).toMatchObject({ city: 'Valencia', state: 'Carabobo', country: 'VE' });
 
       const again = await ctx.http().get('/api/profile').set(auth).expect(200);
-      expect(again.body).toMatchObject({ city: 'Madrid', firstName: 'Bea' });
+      expect(again.body).toMatchObject({ city: 'Valencia', state: 'Carabobo', firstName: 'Bea' });
+    });
+
+    it('requires a state, and a real Venezuelan one for a Venezuelan address', async () => {
+      const buyer = await register();
+      const auth = { authorization: `Bearer ${buyer.token}` };
+      const { state: _omitted, ...withoutState } = shipping;
+
+      await ctx.http().put('/api/profile').set(auth).send(withoutState).expect(400);
+      await ctx.http().put('/api/profile').set(auth).send({ ...shipping, state: '' }).expect(400);
+      await ctx.http().put('/api/profile').set(auth).send({ ...shipping, state: 'Texas' }).expect(400);
+      await ctx.http().put('/api/profile').set(auth).send({ ...shipping, state: 'miranda' }).expect(400);
+      await ctx.http().put('/api/profile').set(auth).send({ ...shipping, state: 'Zulia' }).expect(200);
+    });
+
+    it('does not restrict the state of an address outside Venezuela', async () => {
+      const buyer = await register();
+      const auth = { authorization: `Bearer ${buyer.token}` };
+
+      const saved = await ctx.http().put('/api/profile').set(auth).send({ ...shipping, city: 'Madrid', state: 'Madrid', country: 'ES' }).expect(200);
+      expect(saved.body).toMatchObject({ city: 'Madrid', state: 'Madrid', country: 'ES' });
     });
   });
 

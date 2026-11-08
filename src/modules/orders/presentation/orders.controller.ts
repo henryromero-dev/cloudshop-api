@@ -59,7 +59,10 @@ export class AdminOrdersController {
   }
 
   @Post()
-  public create(@Body() body: AdminOrderBodyDto, @CurrentUser() user: AuthenticatedUser) {
+  public create(
+    @Body() body: AdminOrderBodyDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     return this.orders.create(body, user.username);
   }
 

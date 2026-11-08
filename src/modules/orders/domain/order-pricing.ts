@@ -11,14 +11,22 @@ export const calculateItemTotal = (item: PricedItem): number => {
 /**
  * Totals of an order. `total` = subtotal - discount + tax + shipping, matching what the customer is charged.
  */
-export function calculateOrderTotals(items: PricedItem[], shippingCost = 0): OrderTotals {
-  const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+export function calculateOrderTotals(
+  items: PricedItem[],
+  shippingCost = 0,
+): OrderTotals {
+  const subtotal = items.reduce(
+    (acc, item) => acc + item.price * item.quantity,
+    0,
+  );
   const discount = items.reduce(
     (acc, item) => acc + item.price * item.quantity * (item.discount / 100),
     0,
   );
   const tax = items.reduce(
-    (acc, item) => acc + item.price * item.quantity * (1 - item.discount / 100) * (item.tax / 100),
+    (acc, item) =>
+      acc +
+      item.price * item.quantity * (1 - item.discount / 100) * (item.tax / 100),
     0,
   );
   return {

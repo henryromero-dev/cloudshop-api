@@ -2,14 +2,22 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { UserRole } from '../../../common/auth/roles.js';
 import {
+  BusinessRuleError,
   ConflictError,
   EntityNotFoundError,
   InvalidCredentialsError,
 } from '../../../common/errors/domain.errors.js';
+import { CaptchaVerifier } from '../domain/captcha-verifier.js';
 import { PasswordHasher } from '../domain/password-hasher.js';
 import { TokenService } from '../domain/token-service.js';
 import { Session, User, UserView, toUserView } from '../domain/user.js';
 import { UserRepository } from '../domain/user.repository.js';
+
+/** What the browser sends to prove it is not a bot, plus the address it connects from. */
+export interface CaptchaProof {
+  token?: string;
+  remoteIp?: string;
+}
 
 export interface RegisterCommand {
   username: string;
@@ -29,11 +37,13 @@ export class AuthService {
     private readonly users: UserRepository,
     private readonly hasher: PasswordHasher,
     private readonly tokens: TokenService,
+    private readonly captcha: CaptchaVerifier,
   ) {
     this.decoyHash = this.hasher.hash(randomUUID());
   }
 
-  public async register(command: RegisterCommand): Promise<Session> {
+  public async register(command: RegisterCommand, proof: CaptchaProof = {}): Promise<Session> {
+    await this.requireHuman(proof);
     const username = command.username.trim();
     const email = command.email?.trim() || null;
 
@@ -69,6 +79,16 @@ export class AuthService {
       throw new EntityNotFoundError('User', userId);
     }
     return toUserView(user);
+  }
+
+  /** Runs before anything else so a bot learns nothing about which usernames or emails exist. */
+  private async requireHuman(proof: CaptchaProof): Promise<void> {
+    if (!this.captcha.enabled) {
+      return;
+    }
+    if (!proof.token || !(await this.captcha.verify(proof.token, proof.remoteIp))) {
+      throw new BusinessRuleError('The bot check failed. Please try again.', 'captcha_failed');
+    }
   }
 
   private async openSession(user: User): Promise<Session> {

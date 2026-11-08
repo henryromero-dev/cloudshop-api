@@ -2,6 +2,14 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module.js';
+import { MailMessage, Mailer } from '../../src/modules/mail/domain/mailer.js';
+import { CaptchaVerifier } from '../../src/modules/auth/domain/captcha-verifier.js';
+import {
+  BinanceCheckout,
+  BinanceOrderRequest,
+  BinanceOrderState,
+  BinancePayGateway,
+} from '../../src/modules/orders/domain/binance-pay-gateway.js';
 import {
   CapturedPayment,
   CreatedPayment,
@@ -39,24 +47,113 @@ export class FakePaymentGateway extends PaymentGateway {
   }
 }
 
+/**
+ * Stand-in for Binance Pay: remembers the orders the server opens and lets a test decide what Binance answers.
+ */
+export class FakeBinancePayGateway extends BinancePayGateway {
+  public enabled = false;
+  public created: BinanceOrderRequest[] = [];
+  public states = new Map<string, Partial<BinanceOrderState>>();
+
+  public async createOrder(request: BinanceOrderRequest): Promise<BinanceCheckout> {
+    this.created.push(request);
+    return { prepayId: `PREPAY-${request.merchantTradeNo}`, checkoutUrl: `https://pay.binance.test/${request.merchantTradeNo}` };
+  }
+
+  public async queryOrder(merchantTradeNo: string): Promise<BinanceOrderState> {
+    const request = this.created.find((item) => item.merchantTradeNo === merchantTradeNo);
+    return {
+      status: 'pending',
+      amount: request?.amount ?? 0,
+      currency: request?.currency ?? 'USDT',
+      transactionId: `BTX-${merchantTradeNo}`,
+      ...this.states.get(merchantTradeNo),
+    };
+  }
+
+  /** Simulates the customer paying on Binance. */
+  public pay(merchantTradeNo: string, override: Partial<BinanceOrderState> = {}): void {
+    this.states.set(merchantTradeNo, { status: 'paid', ...override });
+  }
+}
+
+/**
+ * Stand-in for Turnstile. Off by default so ordinary sign-ups need no token; a test switches it on and
+ * decides which tokens are genuine.
+ */
+export class FakeCaptchaVerifier extends CaptchaVerifier {
+  public enabled = false;
+  public siteKey: string | null = null;
+  public accepted = new Set<string>(['valid-token']);
+  public lastIp: string | undefined;
+
+  public async verify(token: string, remoteIp?: string): Promise<boolean> {
+    this.lastIp = remoteIp;
+    return this.accepted.has(token);
+  }
+
+  public enable(): void {
+    this.enabled = true;
+    this.siteKey = 'test-site-key';
+  }
+
+  public disable(): void {
+    this.enabled = false;
+    this.siteKey = null;
+  }
+}
+
+/**
+ * Stand-in for Brevo. Off by default so ordinary tests send nothing; a test turns it on, reads what was sent,
+ * and can make the provider fail.
+ */
+export class FakeMailer extends Mailer {
+  public enabled = false;
+  public sent: MailMessage[] = [];
+  public failure: Error | null = null;
+
+  public async send(message: MailMessage): Promise<void> {
+    if (this.failure) throw this.failure;
+    this.sent.push(message);
+  }
+
+  public reset(): void {
+    this.enabled = false;
+    this.sent = [];
+    this.failure = null;
+  }
+}
+
 export interface TestContext {
   app: INestApplication;
   gateway: FakePaymentGateway;
+  binance: FakeBinancePayGateway;
+  captcha: FakeCaptchaVerifier;
+  mailer: FakeMailer;
   http: () => ReturnType<typeof request>;
 }
 
 export async function createTestApp(): Promise<TestContext> {
   const gateway = new FakePaymentGateway();
+  const binance = new FakeBinancePayGateway();
+  const captcha = new FakeCaptchaVerifier();
+  const mailer = new FakeMailer();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PaymentGateway)
     .useValue(gateway)
+    .overrideProvider(BinancePayGateway)
+    .useValue(binance)
+    .overrideProvider(CaptchaVerifier)
+    .useValue(captcha)
+    .overrideProvider(Mailer)
+    .useValue(mailer)
     .compile();
 
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix('api');
   await app.init();
 
-  return { app, gateway, http: () => request(app.getHttpServer()) };
+  return { app, gateway, binance, captcha, mailer, http: () => request(app.getHttpServer()) };
 }
 
 export const shipping = {
@@ -64,10 +161,11 @@ export const shipping = {
   firstName: 'Bea',
   lastName: 'Buyer',
   phone: '+1 555 0000',
-  address: '1 Main Street',
-  city: 'Austin',
-  zip: '73301',
-  country: 'US',
+  address: 'Av. Francisco de Miranda 10',
+  city: 'Los Teques',
+  state: 'Miranda',
+  zip: '1201',
+  country: 'VE',
 };
 
 let counter = 0;

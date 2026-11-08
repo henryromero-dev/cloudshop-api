@@ -9,7 +9,8 @@ export interface CheckoutPolicy {
   paypalClientId: string | null;
 }
 
-export type CheckoutConfig = CheckoutPolicy;
+/** What the storefront needs to know: the policy plus which online payment methods are available. */
+export type CheckoutConfig = CheckoutPolicy & { binanceEnabled: boolean };
 
 export const CHECKOUT_POLICY = Symbol('CHECKOUT_POLICY');
 
@@ -51,7 +52,8 @@ export interface CheckoutIntentItem {
   image?: string;
 }
 
-export type CheckoutIntentStatus = 'created' | 'capturing' | 'completed' | 'failed';
+export type CheckoutIntentStatus =
+  'created' | 'capturing' | 'completed' | 'failed';
 
 export interface CheckoutIntent {
   id: string;
@@ -67,24 +69,37 @@ export interface CheckoutIntent {
   orderId: string | null;
 }
 
-export type NewCheckoutIntent = Omit<CheckoutIntent, 'id' | 'status' | 'orderId'>;
+export type NewCheckoutIntent = Omit<
+  CheckoutIntent,
+  'id' | 'status' | 'orderId'
+>;
 
 /**
  * Shipping is free from the threshold and flat-rate below it. Works on the tax-included item total.
  */
-export function calculateShipping(itemTotal: number, policy: CheckoutPolicy): number {
+export function calculateShipping(
+  itemTotal: number,
+  policy: CheckoutPolicy,
+): number {
   if (itemTotal <= 0) {
     return 0;
   }
-  return itemTotal >= policy.freeShippingThreshold ? 0 : policy.flatShippingCost;
+  return itemTotal >= policy.freeShippingThreshold
+    ? 0
+    : policy.flatShippingCost;
 }
 
 /**
  * Sums a quote in integer cents so `itemTotal + shippingCost === total` holds exactly (PayPal validates it strictly).
  */
 export function buildQuote(lines: QuoteLine[], policy: CheckoutPolicy): Quote {
-  const itemCents = lines.reduce((acc, line) => acc + toCents(line.unitPrice) * line.quantity, 0);
-  const shippingCents = toCents(calculateShipping(fromCents(itemCents), policy));
+  const itemCents = lines.reduce(
+    (acc, line) => acc + toCents(line.unitPrice) * line.quantity,
+    0,
+  );
+  const shippingCents = toCents(
+    calculateShipping(fromCents(itemCents), policy),
+  );
   return {
     lines,
     itemTotal: fromCents(itemCents),

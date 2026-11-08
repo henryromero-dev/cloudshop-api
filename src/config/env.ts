@@ -31,6 +31,24 @@ export const envSchema = z.object({
   PAYPAL_ENV: z.enum(['sandbox', 'live']).default('sandbox'),
   PAYPAL_CLIENT_ID: z.string().optional(),
   PAYPAL_CLIENT_SECRET: z.string().optional(),
+  /** Binance Pay merchant API credentials. Blank = Binance Pay disabled. */
+  BINANCE_PAY_API_KEY: z.string().optional(),
+  BINANCE_PAY_API_SECRET: z.string().optional(),
+  BINANCE_PAY_BASE_URL: z.url().default('https://bpay.binanceapi.com'),
+  /** Binance Pay charges in crypto. USDT follows the dollar one to one, which is how the USD total is charged. */
+  BINANCE_PAY_CURRENCY: z.string().min(2).max(10).default('USDT'),
+  /** Where the customer lands after paying or cancelling on Binance. */
+  STOREFRONT_URL: z.url().default('http://localhost:4200'),
+  /** Public address of this API, so Binance can notify payments (`<PUBLIC_API_URL>/api/checkout/binance/webhook`). Optional: the storefront also confirms on return. */
+  PUBLIC_API_URL: z.url().optional(),
+  /** Cloudflare Turnstile keys for the sign-up bot check. Both blank = no check. */
+  TURNSTILE_SITE_KEY: z.string().optional(),
+  TURNSTILE_SECRET_KEY: z.string().optional(),
+  /** Brevo transactional email. Blank key or sender = no emails are sent. */
+  BREVO_API_KEY: z.string().optional(),
+  /** Sender address; it must be a verified sender (or on an authenticated domain) in Brevo. */
+  MAIL_FROM_EMAIL: z.email().optional(),
+  MAIL_FROM_NAME: z.string().min(1).max(80).default('Baddies'),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -54,6 +72,12 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     }
     if (normalized.CORS_ORIGINS === undefined) {
       problems.push('CORS_ORIGINS must be set explicitly');
+    }
+    if (Boolean(normalized.TURNSTILE_SITE_KEY) !== Boolean(normalized.TURNSTILE_SECRET_KEY)) {
+      problems.push('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set together');
+    }
+    if (Boolean(normalized.BREVO_API_KEY) !== Boolean(normalized.MAIL_FROM_EMAIL)) {
+      problems.push('BREVO_API_KEY and MAIL_FROM_EMAIL must be set together');
     }
     if (problems.length) {
       throw new Error(`Invalid production configuration:\n- ${problems.join('\n- ')}`);

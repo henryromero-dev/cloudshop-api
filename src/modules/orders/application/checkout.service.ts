@@ -7,6 +7,7 @@ import {
   ConflictError,
   EntityNotFoundError,
   InsufficientStockError,
+  PaymentNotConfiguredError,
 } from '../../../common/errors/domain.errors.js';
 import { ProductRepository } from '../../catalog/domain/product.js';
 import { finalPrice } from '../../catalog/domain/pricing.js';
@@ -29,12 +30,21 @@ import {
   PaymentMethod,
   ShippingDetails,
 } from '../domain/order.js';
+import { BinancePayGateway } from '../domain/binance-pay-gateway.js';
 import { PaymentGateway } from '../domain/payment-gateway.js';
 import { OrderDocumentsService, OrderPdf } from './order-documents.service.js';
 import { OrderPlacementService } from './order-placement.service.js';
 import { QuoteService } from './quote.service.js';
 
 const STOREFRONT_ACTOR = 'storefront';
+
+export interface BinancePaymentCreated {
+  /** Opaque reference to confirm the payment once the customer comes back. */
+  reference: string;
+  checkoutUrl: string;
+  amount: number;
+  currency: string;
+}
 
 export interface PaypalPaymentCreated {
   providerOrderId: string;
@@ -55,6 +65,7 @@ export class CheckoutService {
     private readonly placement: OrderPlacementService,
     private readonly intents: CheckoutIntentRepository,
     private readonly gateway: PaymentGateway,
+    private readonly binance: BinancePayGateway,
     private readonly orders: OrderRepository,
     private readonly products: ProductRepository,
     private readonly documents: OrderDocumentsService,
@@ -63,7 +74,7 @@ export class CheckoutService {
 
   /** Public checkout settings the storefront needs: currency, shipping rules and the PayPal client id. */
   public config(): CheckoutConfig {
-    return this.policy;
+    return { ...this.policy, binanceEnabled: this.binance.enabled };
   }
 
   public quote(items: CartItem[]): Promise<Quote> {
@@ -72,7 +83,11 @@ export class CheckoutService {
 
   /** "Contact to pay": the order is saved as pending and the store reaches out to agree the payment. */
   public async placeContactOrder(
-    command: { items: CartItem[]; shipping: ShippingDetails; contactChannel: ContactChannel },
+    command: {
+      items: CartItem[];
+      shipping: ShippingDetails;
+      contactChannel: ContactChannel;
+    },
     user?: AuthenticatedUser,
   ): Promise<Order> {
     const quote = await this.quotes.quote(command.items);
@@ -115,9 +130,151 @@ export class CheckoutService {
       total: quote.total,
     });
 
-    await this.intents.create({
-      provider: 'paypal',
+    await this.openIntent(
+      'paypal',
+      payment.providerOrderId,
+      quote,
+      command.shipping,
+      quote.currency,
+      user,
+    );
+    return {
       providerOrderId: payment.providerOrderId,
+      amount: quote.total,
+      currency: quote.currency,
+    };
+  }
+
+  /**
+   * Binance Pay step 1: price the cart server-side, open a Binance order for exactly that amount and send back
+   * the page where the customer pays. The amount is the dollar total charged in a dollar-pegged coin (USDT).
+   */
+  public async createBinancePayment(
+    command: { items: CartItem[]; shipping: ShippingDetails },
+    storefront: {
+      returnUrl: (reference: string) => string;
+      cancelUrl: string;
+      webhookUrl?: string;
+      currency: string;
+    },
+    user?: AuthenticatedUser,
+  ): Promise<BinancePaymentCreated> {
+    if (!this.binance.enabled) {
+      throw new PaymentNotConfiguredError();
+    }
+    const quote = await this.quotes.quote(command.items);
+    const reference = randomUUID().replaceAll('-', '');
+    const checkout = await this.binance.createOrder({
+      merchantTradeNo: reference,
+      amount: quote.total,
+      currency: storefront.currency,
+      description: 'Baddies order',
+      returnUrl: storefront.returnUrl(reference),
+      cancelUrl: storefront.cancelUrl,
+      webhookUrl: storefront.webhookUrl,
+    });
+    await this.openIntent(
+      'binance',
+      reference,
+      quote,
+      command.shipping,
+      storefront.currency,
+      user,
+    );
+    return {
+      reference,
+      checkoutUrl: checkout.checkoutUrl,
+      amount: quote.total,
+      currency: storefront.currency,
+    };
+  }
+
+  /**
+   * Binance Pay step 2, called when the customer comes back (and by Binance's notification): asks Binance whether the
+   * order is paid, checks the amount and creates the paid order. Idempotent; a payment not completed yet answers 422
+   * `payment_not_completed` so the storefront can wait and ask again.
+   */
+  public async confirmBinancePayment(
+    reference: string,
+    user?: AuthenticatedUser,
+    options: { skipOwnerCheck?: boolean } = {},
+  ): Promise<Order> {
+    const intent = await this.intents.findByProviderOrderId(reference);
+    const isOwner =
+      options.skipOwnerCheck || !intent?.userId || intent.userId === user?.id;
+    if (!intent || intent.provider !== 'binance' || !isOwner) {
+      throw new EntityNotFoundError('Payment', reference);
+    }
+    if (intent.status === 'completed' && intent.orderId) {
+      return this.requireOrder(intent.orderId);
+    }
+
+    const state = await this.binance.queryOrder(reference);
+    if (state.status !== 'paid') {
+      throw new BusinessRuleError(
+        state.status === 'closed'
+          ? 'The payment was cancelled or expired'
+          : 'The payment is not completed yet',
+        'payment_not_completed',
+      );
+    }
+    if (
+      toCents(state.amount) !== toCents(intent.amount) ||
+      state.currency !== intent.currency
+    ) {
+      await this.intents.fail(intent.id);
+      this.logger.error(
+        `Amount mismatch on Binance order ${reference}: paid ${state.amount} ${state.currency}, expected ${intent.amount} ${intent.currency}. Refund manually.`,
+      );
+      throw new ConflictError(
+        'The paid amount does not match the order',
+        'amount_mismatch',
+      );
+    }
+
+    if (!(await this.intents.claim(intent.id))) {
+      const current = await this.intents.findByProviderOrderId(reference);
+      if (current?.status === 'completed' && current.orderId) {
+        return this.requireOrder(current.orderId);
+      }
+      throw new ConflictError(
+        'This payment is already being processed',
+        'payment_in_progress',
+      );
+    }
+    const payment: OrderPayment = {
+      method: PaymentMethod.Binance,
+      transactionId: state.transactionId,
+      payerEmail: null,
+      contactChannel: null,
+    };
+    return this.placePaidOrder(intent, payment, user);
+  }
+
+  /** Binance's payment notification. Its content is not trusted: it only says which order to re-check with Binance. */
+  public async handleBinanceNotification(reference: string): Promise<void> {
+    try {
+      await this.confirmBinancePayment(reference, undefined, {
+        skipOwnerCheck: true,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Binance notification for ${reference} did not complete an order: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  private async openIntent(
+    provider: 'paypal' | 'binance',
+    providerOrderId: string,
+    quote: Quote,
+    shipping: ShippingDetails,
+    currency: string,
+    user?: AuthenticatedUser,
+  ): Promise<void> {
+    await this.intents.create({
+      provider,
+      providerOrderId,
       items: quote.lines.map((line) => ({
         variantId: line.variantId,
         quantity: line.quantity,
@@ -127,13 +284,12 @@ export class CheckoutService {
         sku: line.sku,
         image: line.image,
       })),
-      shipping: command.shipping,
+      shipping,
       shippingCost: quote.shippingCost,
       amount: quote.total,
-      currency: quote.currency,
+      currency,
       userId: user?.id ?? null,
     });
-    return { providerOrderId: payment.providerOrderId, amount: quote.total, currency: quote.currency };
   }
 
   /**
@@ -145,7 +301,11 @@ export class CheckoutService {
     user?: AuthenticatedUser,
   ): Promise<Order> {
     const intent = await this.intents.findByProviderOrderId(providerOrderId);
-    if (!intent || (intent.userId && intent.userId !== user?.id)) {
+    if (
+      !intent ||
+      intent.provider !== 'paypal' ||
+      (intent.userId && intent.userId !== user?.id)
+    ) {
       throw new EntityNotFoundError('Payment', providerOrderId);
     }
     if (intent.status === 'completed' && intent.orderId) {
@@ -153,23 +313,38 @@ export class CheckoutService {
     }
     if (!(await this.intents.claim(intent.id))) {
       if (intent.status === 'failed') {
-        throw new ConflictError('This payment could not be completed. Please contact us.', 'payment_failed');
+        throw new ConflictError(
+          'This payment could not be completed. Please contact us.',
+          'payment_failed',
+        );
       }
-      throw new ConflictError('This payment is already being processed', 'payment_in_progress');
+      throw new ConflictError(
+        'This payment is already being processed',
+        'payment_in_progress',
+      );
     }
 
     const captured = await this.capture(intent);
 
     if (captured.status !== 'completed') {
       await this.intents.release(intent.id);
-      throw new BusinessRuleError('The payment was not completed', 'payment_not_completed');
+      throw new BusinessRuleError(
+        'The payment was not completed',
+        'payment_not_completed',
+      );
     }
-    if (toCents(captured.amount) !== toCents(intent.amount) || captured.currency !== intent.currency) {
+    if (
+      toCents(captured.amount) !== toCents(intent.amount) ||
+      captured.currency !== intent.currency
+    ) {
       await this.intents.fail(intent.id);
       this.logger.error(
         `Amount mismatch on ${providerOrderId}: captured ${captured.amount} ${captured.currency}, expected ${intent.amount} ${intent.currency}. Refund manually.`,
       );
-      throw new ConflictError('The captured amount does not match the order', 'amount_mismatch');
+      throw new ConflictError(
+        'The captured amount does not match the order',
+        'amount_mismatch',
+      );
     }
 
     const payment: OrderPayment = {
@@ -195,7 +370,10 @@ export class CheckoutService {
   }
 
   /** The order's PDF, with the same visibility rules as the confirmation. */
-  public async getOrderPdf(id: string, user?: AuthenticatedUser): Promise<OrderPdf> {
+  public async getOrderPdf(
+    id: string,
+    user?: AuthenticatedUser,
+  ): Promise<OrderPdf> {
     await this.getOrder(id, user);
     return this.documents.read(id);
   }
@@ -227,7 +405,8 @@ export class CheckoutService {
       userId: intent.userId,
       actor: user?.username ?? STOREFRONT_ACTOR,
     };
-    const complete = (order: Order) => this.intents.complete(intent.id, order.id);
+    const complete = (order: Order) =>
+      this.intents.complete(intent.id, order.id);
 
     try {
       return await this.placement.place(
@@ -258,7 +437,9 @@ export class CheckoutService {
     const variants = await this.products.findPurchasableVariants(
       intent.items.map((item) => item.variantId),
     );
-    const byId = new Map(variants.map((variant) => [variant.variantId, variant]));
+    const byId = new Map(
+      variants.map((variant) => [variant.variantId, variant]),
+    );
     return intent.items.map((item) => {
       const variant = byId.get(item.variantId);
       return {

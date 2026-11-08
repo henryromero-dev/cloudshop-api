@@ -1,7 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../../config/env.js';
-import { PaymentGatewayError, PaymentNotConfiguredError } from '../../../common/errors/domain.errors.js';
+import {
+  PaymentGatewayError,
+  PaymentNotConfiguredError,
+} from '../../../common/errors/domain.errors.js';
 import {
   CapturedPayment,
   CreatedPayment,
@@ -28,7 +31,9 @@ interface PaypalOrder {
   payer?: { email_address?: string };
   purchase_units?: {
     amount?: PaypalAmount;
-    payments?: { captures?: { id: string; status: string; amount: PaypalAmount }[] };
+    payments?: {
+      captures?: { id: string; status: string; amount: PaypalAmount }[];
+    };
   }[];
 }
 
@@ -89,7 +94,9 @@ export class PaypalPaymentGateway extends PaymentGateway {
     return { providerOrderId: order.id };
   }
 
-  public async capturePayment(providerOrderId: string): Promise<CapturedPayment> {
+  public async capturePayment(
+    providerOrderId: string,
+  ): Promise<CapturedPayment> {
     const order = await this.send<PaypalOrder>(
       'POST',
       `/v2/checkout/orders/${encodeURIComponent(providerOrderId)}/capture`,
@@ -131,13 +138,19 @@ export class PaypalPaymentGateway extends PaymentGateway {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     }).catch((error: unknown) => {
-      this.logger.error(`PayPal request ${method} ${path} failed: ${String(error)}`);
+      this.logger.error(
+        `PayPal request ${method} ${path} failed: ${String(error)}`,
+      );
       throw new PaymentGatewayError('Could not reach PayPal');
     });
 
     if (!response.ok) {
-      this.logger.error(`PayPal ${method} ${path} -> ${response.status}: ${await response.text()}`);
-      throw new PaymentGatewayError(`PayPal rejected the request (${response.status})`);
+      this.logger.error(
+        `PayPal ${method} ${path} -> ${response.status}: ${await response.text()}`,
+      );
+      throw new PaymentGatewayError(
+        `PayPal rejected the request (${response.status})`,
+      );
     }
     return (await response.json()) as T;
   }
@@ -150,7 +163,9 @@ export class PaypalPaymentGateway extends PaymentGateway {
       return this.token.value;
     }
 
-    const credentials = Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64');
+    const credentials = Buffer.from(
+      `${this.clientId}:${this.clientSecret}`,
+    ).toString('base64');
     const response = await fetch(`${this.baseUrl}/v1/oauth2/token`, {
       method: 'POST',
       headers: {
@@ -168,7 +183,10 @@ export class PaypalPaymentGateway extends PaymentGateway {
       this.logger.error(`PayPal token request -> ${response.status}`);
       throw new PaymentGatewayError('PayPal rejected the API credentials');
     }
-    const data = (await response.json()) as { access_token: string; expires_in: number };
+    const data = (await response.json()) as {
+      access_token: string;
+      expires_in: number;
+    };
     this.token = {
       value: data.access_token,
       expiresAt: Date.now() + data.expires_in * 1000 - TOKEN_SAFETY_MARGIN_MS,

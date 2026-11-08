@@ -5,6 +5,7 @@ import { ProductRepository } from '../../catalog/domain/product.js';
 import { CustomerRepository } from '../../customers/domain/customer.js';
 import { QuoteLine } from '../domain/checkout.js';
 import { OrderDocumentsService } from './order-documents.service.js';
+import { OrderNotificationsService } from './order-notifications.service.js';
 import {
   NewOrderItem,
   Order,
@@ -42,14 +43,21 @@ export class OrderPlacementService {
     private readonly orders: OrderRepository,
     private readonly products: ProductRepository,
     private readonly documents: OrderDocumentsService,
+    private readonly notifications: OrderNotificationsService,
   ) {}
 
-  public async place(input: PlaceOrderInput, onPlaced?: (order: Order) => Promise<void>): Promise<Order> {
+  public async place(
+    input: PlaceOrderInput,
+    onPlaced?: (order: Order) => Promise<void>,
+  ): Promise<Order> {
     const order = await this.unitOfWork.run(async () => {
       const customer = await this.resolveCustomer(input.shipping, input.actor);
       if (input.reserveStock) {
         await this.products.decrementStock(
-          input.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity })),
+          input.lines.map((line) => ({
+            variantId: line.variantId,
+            quantity: line.quantity,
+          })),
         );
       }
 
@@ -82,6 +90,8 @@ export class OrderPlacementService {
       return order;
     });
     await this.documents.tryGenerate(order);
+    // After the transaction, and not awaited: the customer must not wait for the mail provider.
+    void this.notifications.tryNotify(order);
     return order;
   }
 
@@ -96,7 +106,7 @@ export class OrderPlacementService {
         lastName: shipping.lastName,
         email: shipping.email,
         phone: shipping.phone,
-        address: `${shipping.address}, ${shipping.city} ${shipping.zip}`,
+        address: [shipping.address, shipping.city, shipping.state].filter(Boolean).join(', ') + ` ${shipping.zip}`,
       },
       actor,
     );

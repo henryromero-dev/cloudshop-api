@@ -35,4 +35,10 @@ export class RegisterDto {
   @IsString()
   @Length(1, 80)
   public displayName?: string;
+
+  /** Turnstile token from the browser. Required only when the bot check is enabled. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  public captchaToken?: string;
 }

@@ -11,7 +11,12 @@ export const OrderStatus = {
 } as const;
 export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
 
-const PROGRESS: Record<string, number> = { pending: 0, paid: 1, shipped: 2, delivered: 3 };
+const PROGRESS: Record<string, number> = {
+  pending: 0,
+  paid: 1,
+  shipped: 2,
+  delivered: 3,
+};
 
 /**
  * Orders only move forward (pending, paid, shipped, delivered) and can be cancelled until they are delivered.
@@ -19,13 +24,15 @@ const PROGRESS: Record<string, number> = { pending: 0, paid: 1, shipped: 2, deli
  */
 export function canMoveTo(from: OrderStatus, to: OrderStatus): boolean {
   if (from === to) return true;
-  if (from === OrderStatus.Cancelled || from === OrderStatus.Delivered) return false;
+  if (from === OrderStatus.Cancelled || from === OrderStatus.Delivered)
+    return false;
   if (to === OrderStatus.Cancelled) return true;
   return PROGRESS[to] > PROGRESS[from];
 }
 
 export const PaymentMethod = {
   PayPal: 'paypal',
+  Binance: 'binance',
   Contact: 'contact',
 } as const;
 export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
@@ -35,7 +42,8 @@ export const ContactChannel = {
   Phone: 'phone',
   Whatsapp: 'whatsapp',
 } as const;
-export type ContactChannel = (typeof ContactChannel)[keyof typeof ContactChannel];
+export type ContactChannel =
+  (typeof ContactChannel)[keyof typeof ContactChannel];
 
 export type ShippingDetails = CustomerDetails;
 
@@ -120,7 +128,11 @@ export abstract class OrderRepository {
   public abstract listByUser(userId: string): Promise<Order[]>;
   public abstract findById(id: string): Promise<Order | null>;
   public abstract create(order: NewOrder, actor: string): Promise<Order>;
-  public abstract update(id: string, update: OrderUpdate, actor: string): Promise<Order | null>;
+  public abstract update(
+    id: string,
+    update: OrderUpdate,
+    actor: string,
+  ): Promise<Order | null>;
   public abstract findInvoiceKey(id: string): Promise<string | null>;
   public abstract saveInvoiceKey(id: string, key: string): Promise<void>;
 }

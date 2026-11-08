@@ -2,7 +2,9 @@ import { CheckoutIntent, NewCheckoutIntent } from './checkout.js';
 
 export abstract class CheckoutIntentRepository {
   public abstract create(intent: NewCheckoutIntent): Promise<CheckoutIntent>;
-  public abstract findByProviderOrderId(providerOrderId: string): Promise<CheckoutIntent | null>;
+  public abstract findByProviderOrderId(
+    providerOrderId: string,
+  ): Promise<CheckoutIntent | null>;
   /**
    * Atomically moves `created` -> `capturing`. Returns `false` when someone else already claimed it,
    * which is what makes concurrent capture requests safe. A claim abandoned for too long (the process died

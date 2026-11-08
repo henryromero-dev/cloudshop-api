@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Page, PageRequest } from '../../../common/domain/page.js';
 import { UnitOfWork } from '../../../common/domain/unit-of-work.js';
-import { BusinessRuleError, EntityNotFoundError } from '../../../common/errors/domain.errors.js';
+import {
+  BusinessRuleError,
+  EntityNotFoundError,
+} from '../../../common/errors/domain.errors.js';
 import { ProductRepository } from '../../catalog/domain/product.js';
 import { CustomerRepository } from '../../customers/domain/customer.js';
 import {
@@ -12,7 +15,10 @@ import {
   OrderSummary,
   canMoveTo,
 } from '../domain/order.js';
-import { calculateItemTotal, calculateOrderTotals } from '../domain/order-pricing.js';
+import {
+  calculateItemTotal,
+  calculateOrderTotals,
+} from '../domain/order-pricing.js';
 import { OrderDocumentsService, OrderPdf } from './order-documents.service.js';
 
 export interface AdminOrderItemCommand {
@@ -59,7 +65,10 @@ export class OrdersAdminService {
     return this.documents.read(id);
   }
 
-  public async create(command: AdminOrderCommand, actor: string): Promise<Order> {
+  public async create(
+    command: AdminOrderCommand,
+    actor: string,
+  ): Promise<Order> {
     await this.assertCustomer(command.customerId);
     const items = await this.buildItems(command.items, []);
     const created = await this.orders.create(
@@ -79,7 +88,11 @@ export class OrdersAdminService {
     return created;
   }
 
-  public async update(id: string, command: AdminOrderCommand, actor: string): Promise<Order> {
+  public async update(
+    id: string,
+    command: AdminOrderCommand,
+    actor: string,
+  ): Promise<Order> {
     const current = await this.get(id);
     if (!canMoveTo(current.status, command.status)) {
       throw new BusinessRuleError(
@@ -92,7 +105,10 @@ export class OrdersAdminService {
       await this.assertCustomer(command.customerId);
     }
     const items = await this.buildItems(command.items, current.items);
-    if (current.status !== OrderStatus.Pending && linesChanged(current.items, items)) {
+    if (
+      current.status !== OrderStatus.Pending &&
+      linesChanged(current.items, items)
+    ) {
       throw new BusinessRuleError(
         'The items of an order can only be edited while it is pending',
         'order_locked',
@@ -113,7 +129,9 @@ export class OrdersAdminService {
       }
       if (holdsAfter && (!holdsBefore || linesChanged(current.items, items))) {
         // Throws InsufficientStockError (and rolls everything back) when the units are no longer there.
-        await this.products.decrementStock(stockLines(items), { sellableOnly: false });
+        await this.products.decrementStock(stockLines(items), {
+          sellableOnly: false,
+        });
       }
       return this.orders.update(
         id,
@@ -136,25 +154,46 @@ export class OrdersAdminService {
 
   private async assertCustomer(customerId: string): Promise<void> {
     if (!(await this.customers.findById(customerId))) {
-      throw new BusinessRuleError(`Unknown customer ${customerId}`, 'unknown_customer');
+      throw new BusinessRuleError(
+        `Unknown customer ${customerId}`,
+        'unknown_customer',
+      );
     }
   }
 
   private async buildItems(
     commands: AdminOrderItemCommand[],
-    existing: { variantId: string | null; name: string; sku: string; image: string; price: number; discount: number; tax: number }[],
+    existing: {
+      variantId: string | null;
+      name: string;
+      sku: string;
+      image: string;
+      price: number;
+      discount: number;
+      tax: number;
+    }[],
   ): Promise<NewOrderItem[]> {
     const ids = [...new Set(commands.map((command) => command.variantId))];
     const variants = new Map(
-      (await this.products.findPurchasableVariants(ids)).map((variant) => [variant.variantId, variant]),
+      (await this.products.findPurchasableVariants(ids)).map((variant) => [
+        variant.variantId,
+        variant,
+      ]),
     );
-    const previous = new Map(existing.flatMap((item) => (item.variantId ? [[item.variantId, item] as const] : [])));
+    const previous = new Map(
+      existing.flatMap((item) =>
+        item.variantId ? [[item.variantId, item] as const] : [],
+      ),
+    );
 
     return commands.map((command) => {
       const kept = previous.get(command.variantId);
       const variant = variants.get(command.variantId);
       if (!kept && !variant) {
-        throw new BusinessRuleError(`Unknown variant ${command.variantId}`, 'unknown_variant');
+        throw new BusinessRuleError(
+          `Unknown variant ${command.variantId}`,
+          'unknown_variant',
+        );
       }
       const base = {
         variantId: command.variantId,
@@ -172,16 +211,35 @@ export class OrdersAdminService {
 }
 
 const linesChanged = (
-  current: { variantId: string | null; quantity: number; discount: number; tax: number }[],
-  next: { variantId: string | null; quantity: number; discount: number; tax: number }[],
+  current: {
+    variantId: string | null;
+    quantity: number;
+    discount: number;
+    tax: number;
+  }[],
+  next: {
+    variantId: string | null;
+    quantity: number;
+    discount: number;
+    tax: number;
+  }[],
 ): boolean => {
   if (current.length !== next.length) return true;
   const before = new Map(current.map((item) => [item.variantId, item]));
   return next.some((item) => {
     const old = before.get(item.variantId);
-    return !old || old.quantity !== item.quantity || old.discount !== item.discount || old.tax !== item.tax;
+    return (
+      !old ||
+      old.quantity !== item.quantity ||
+      old.discount !== item.discount ||
+      old.tax !== item.tax
+    );
   });
 };
 
 const stockLines = (items: { variantId: string | null; quantity: number }[]) =>
-  items.flatMap((item) => (item.variantId ? [{ variantId: item.variantId, quantity: item.quantity }] : []));
+  items.flatMap((item) =>
+    item.variantId
+      ? [{ variantId: item.variantId, quantity: item.quantity }]
+      : [],
+  );

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthenticatedUser, UserRole } from '../../../common/auth/roles.js';
 import { ConflictError, EntityNotFoundError, InvalidCredentialsError } from '../../../common/errors/domain.errors.js';
+import { CaptchaVerifier } from '../domain/captcha-verifier.js';
 import { PasswordHasher } from '../domain/password-hasher.js';
 import { TokenService } from '../domain/token-service.js';
 import { NewUser, User } from '../domain/user.js';
@@ -49,13 +50,27 @@ class PlainTokens extends TokenService {
   }
 }
 
+class ScriptedCaptcha extends CaptchaVerifier {
+  public enabled = false;
+  public readonly siteKey = 'site-key';
+  public accepted = new Set<string>();
+  public seen: { token: string; remoteIp?: string }[] = [];
+
+  public async verify(token: string, remoteIp?: string) {
+    this.seen.push({ token, remoteIp });
+    return this.accepted.has(token);
+  }
+}
+
 describe('AuthService', () => {
   let users: InMemoryUsers;
   let service: AuthService;
+  let captcha: ScriptedCaptcha;
 
   beforeEach(() => {
     users = new InMemoryUsers();
-    service = new AuthService(users, new ReversingHasher(), new PlainTokens());
+    captcha = new ScriptedCaptcha();
+    service = new AuthService(users, new ReversingHasher(), new PlainTokens(), captcha);
   });
 
   it('registers a customer, never an admin, and never exposes the hash', async () => {
@@ -72,6 +87,41 @@ describe('AuthService', () => {
 
     await expect(service.register({ username: 'MARIA', password: 'secret-pass-1' })).rejects.toMatchObject({ code: 'username_taken' });
     await expect(service.register({ username: 'other', password: 'secret-pass-1', email: 'M@EXAMPLE.COM' })).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  describe('bot check', () => {
+    beforeEach(() => {
+      captcha.enabled = true;
+      captcha.accepted.add('good');
+    });
+
+    it('creates the account when the provider accepts the token, passing along the client address', async () => {
+      const session = await service.register({ username: 'maria', password: 'secret-pass-1' }, { token: 'good', remoteIp: '1.2.3.4' });
+
+      expect(session.user.username).toBe('maria');
+      expect(captcha.seen).toEqual([{ token: 'good', remoteIp: '1.2.3.4' }]);
+    });
+
+    it('refuses a missing or rejected token without creating anything', async () => {
+      await expect(service.register({ username: 'maria', password: 'secret-pass-1' })).rejects.toMatchObject({ code: 'captcha_failed' });
+      await expect(service.register({ username: 'maria', password: 'secret-pass-1' }, { token: 'bad' })).rejects.toMatchObject({ code: 'captcha_failed' });
+      expect(users.items).toHaveLength(0);
+    });
+
+    it('checks the token before revealing that a username is taken', async () => {
+      await service.register({ username: 'maria', password: 'secret-pass-1' }, { token: 'good' });
+
+      await expect(service.register({ username: 'maria', password: 'secret-pass-1' }, { token: 'bad' })).rejects.toMatchObject({
+        code: 'captcha_failed',
+      });
+    });
+
+    it('is skipped entirely when no provider is configured', async () => {
+      captcha.enabled = false;
+
+      await service.register({ username: 'maria', password: 'secret-pass-1' });
+      expect(captcha.seen).toHaveLength(0);
+    });
   });
 
   it('logs in by username or by email', async () => {

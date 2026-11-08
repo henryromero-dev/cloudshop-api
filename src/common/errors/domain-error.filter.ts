@@ -3,6 +3,7 @@ import { BaseExceptionFilter } from '@nestjs/core';
 import type { Response } from 'express';
 import {
   BusinessRuleError,
+  CaptchaUnavailableError,
   ConflictError,
   DomainError,
   EntityNotFoundError,
@@ -32,6 +33,7 @@ function statusOf(error: DomainError): number {
   if (error instanceof InvalidCredentialsError) return HttpStatus.UNAUTHORIZED;
   if (error instanceof BusinessRuleError) return HttpStatus.UNPROCESSABLE_ENTITY;
   if (error instanceof UnsupportedFileError) return HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+  if (error instanceof CaptchaUnavailableError) return HttpStatus.SERVICE_UNAVAILABLE;
   if (error instanceof PaymentNotConfiguredError) return HttpStatus.SERVICE_UNAVAILABLE;
   if (error instanceof PaymentGatewayError) return HttpStatus.BAD_GATEWAY;
   return HttpStatus.INTERNAL_SERVER_ERROR;

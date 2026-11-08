@@ -13,6 +13,7 @@ const toDomain = (row: ProfileRow): Profile => ({
   phone: row.phone,
   address: row.address,
   city: row.city,
+  state: row.state,
   zip: row.zip,
   country: row.country,
 });

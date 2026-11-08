@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CheckoutPolicy, QuoteLine, buildQuote, calculateShipping } from './checkout.js';
+import {
+  CheckoutPolicy,
+  QuoteLine,
+  buildQuote,
+  calculateShipping,
+} from './checkout.js';
 
 const policy: CheckoutPolicy = {
   currency: 'USD',
@@ -37,11 +42,18 @@ describe('buildQuote', () => {
     expect(quote.itemTotal).toBe(60.27);
     expect(quote.shippingCost).toBe(5.99);
     expect(quote.total).toBe(66.26);
-    expect(Math.round((quote.itemTotal + quote.shippingCost) * 100)).toBe(Math.round(quote.total * 100));
+    expect(Math.round((quote.itemTotal + quote.shippingCost) * 100)).toBe(
+      Math.round(quote.total * 100),
+    );
   });
 
   it('has no shipping when the items reach the threshold', () => {
     const quote = buildQuote([line(80, 1)], policy);
-    expect(quote).toMatchObject({ itemTotal: 80, shippingCost: 0, total: 80, currency: 'USD' });
+    expect(quote).toMatchObject({
+      itemTotal: 80,
+      shippingCost: 0,
+      total: 80,
+      currency: 'USD',
+    });
   });
 });

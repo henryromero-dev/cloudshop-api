@@ -38,9 +38,12 @@ export abstract class OrderDocumentRenderer {
   public abstract render(model: OrderDocumentModel): Promise<Buffer>;
 }
 
-const capitalize = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
+const capitalize = (value: string): string =>
+  value.charAt(0).toUpperCase() + value.slice(1);
 
-function describePayment(payment: OrderPayment | null): OrderDocumentModel['payment'] {
+function describePayment(
+  payment: OrderPayment | null,
+): OrderDocumentModel['payment'] {
   if (!payment) {
     return { method: 'Not specified', details: [] };
   }
@@ -53,40 +56,86 @@ function describePayment(payment: OrderPayment | null): OrderDocumentModel['paym
       ].filter(Boolean),
     };
   }
+  if (payment.method === 'binance') {
+    return {
+      method: 'Binance Pay',
+      details: [
+        payment.transactionId ? `Transaction ${payment.transactionId}` : '',
+      ].filter(Boolean),
+    };
+  }
   return {
     method: 'Contact to pay',
-    details: [payment.contactChannel ? `We will contact you via ${payment.contactChannel}` : '', 'Payment pending'].filter(Boolean),
+    details: [
+      payment.contactChannel
+        ? `We will contact you via ${payment.contactChannel}`
+        : '',
+      'Payment pending',
+    ].filter(Boolean),
   };
 }
 
-export function buildOrderDocument(context: OrderDocumentContext): OrderDocumentModel {
+/** "City, State ZIP", leaving out what an older order does not have. */
+function cityLine(details: {
+  city: string;
+  state: string;
+  zip: string;
+}): string {
+  const place = [details.city, details.state].filter(Boolean).join(', ');
+  return [place, details.zip].filter(Boolean).join(' ');
+}
+
+export function buildOrderDocument(
+  context: OrderDocumentContext,
+): OrderDocumentModel {
   const { order, currency } = context;
   const money = new Intl.NumberFormat('en-US', { style: 'currency', currency });
-  const dateTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+  const dateTime = new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  });
   const percent = (value: number): string => `${value}%`;
 
   const details = order.shipping?.details;
   const customer = details
-    ? { name: `${details.firstName} ${details.lastName}`, email: details.email, phone: details.phone }
+    ? {
+        name: `${details.firstName} ${details.lastName}`,
+        email: details.email,
+        phone: details.phone,
+      }
     : (context.fallbackCustomer ?? { name: '-', email: '-', phone: '-' });
 
   const totals: OrderDocumentModel['totals'] = [
     { label: 'Subtotal', value: money.format(order.subtotal), emphasis: false },
   ];
   if (toCents(order.discount) > 0) {
-    totals.push({ label: 'Discount', value: `-${money.format(order.discount)}`, emphasis: false });
+    totals.push({
+      label: 'Discount',
+      value: `-${money.format(order.discount)}`,
+      emphasis: false,
+    });
   }
   if (toCents(order.tax) > 0) {
-    totals.push({ label: 'Tax', value: money.format(order.tax), emphasis: false });
+    totals.push({
+      label: 'Tax',
+      value: money.format(order.tax),
+      emphasis: false,
+    });
   }
   if (order.shipping) {
     totals.push({
       label: 'Shipping',
-      value: order.shipping.cost === 0 ? 'Free' : money.format(order.shipping.cost),
+      value:
+        order.shipping.cost === 0 ? 'Free' : money.format(order.shipping.cost),
       emphasis: false,
     });
   }
-  totals.push({ label: 'Total', value: money.format(order.total), emphasis: true });
+  totals.push({
+    label: 'Total',
+    value: money.format(order.total),
+    emphasis: true,
+  });
 
   return {
     storeName: STORE_NAME,
@@ -95,7 +144,12 @@ export function buildOrderDocument(context: OrderDocumentContext): OrderDocument
     status: capitalize(order.status),
     customer,
     shipTo: details
-      ? [`${details.firstName} ${details.lastName}`, details.address, `${details.zip} ${details.city}`, details.country]
+      ? [
+          `${details.firstName} ${details.lastName}`,
+          details.address,
+          cityLine(details),
+          details.country,
+        ]
       : [],
     payment: describePayment(order.payment),
     items: order.items.map((item) => ({

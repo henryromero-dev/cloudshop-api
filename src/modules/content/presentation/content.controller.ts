@@ -4,18 +4,29 @@ import { CurrentUser, Public, Roles } from '../../../common/auth/decorators.js';
 import { UserRole } from '../../../common/auth/roles.js';
 import type { AuthenticatedUser } from '../../../common/auth/roles.js';
 import { ContentService } from '../application/content.service.js';
+import { SettingsService } from '../../settings/application/settings.service.js';
 import { SaveContentDto } from './content.dto.js';
+import { SaveSocialLinksDto } from './social-links.dto.js';
 
 @ApiTags('content')
 @Public()
 @Controller('content')
 export class ContentController {
-  constructor(private readonly content: ContentService) {}
+  constructor(
+    private readonly content: ContentService,
+    private readonly settings: SettingsService,
+  ) {}
 
   /** Every customized text of the storefront; anything not listed uses the default text of the app. */
   @Get()
   public overrides() {
     return this.content.overrides();
+  }
+
+  /** The footer's social links; a network with no address is `null` and is not shown. */
+  @Get('social')
+  public socialLinks() {
+    return this.settings.socialLinks();
   }
 }
 
@@ -24,7 +35,18 @@ export class ContentController {
 @Roles(UserRole.Admin)
 @Controller('admin/content')
 export class AdminContentController {
-  constructor(private readonly content: ContentService) {}
+  constructor(
+    private readonly content: ContentService,
+    private readonly settings: SettingsService,
+  ) {}
+
+  @Put('social')
+  public saveSocialLinks(
+    @Body() body: SaveSocialLinksDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.settings.updateSocialLinks(body, user.username);
+  }
 
   @Put()
   public save(

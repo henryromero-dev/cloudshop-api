@@ -29,6 +29,7 @@ export class ProfileService {
       phone: '',
       address: '',
       city: '',
+      state: '',
       zip: '',
       country: DEFAULT_COUNTRY,
     };

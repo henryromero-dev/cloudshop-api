@@ -59,3 +59,15 @@ export class PaymentNotConfiguredError extends DomainError {
     super('The payment provider is not configured', 'payment_not_configured');
   }
 }
+
+export class CaptchaUnavailableError extends DomainError {
+  constructor() {
+    super('The bot check could not be completed. Please try again.', 'captcha_unavailable');
+  }
+}
+
+export class MailDeliveryError extends DomainError {
+  constructor(message: string) {
+    super(message, 'mail_delivery_failed');
+  }
+}

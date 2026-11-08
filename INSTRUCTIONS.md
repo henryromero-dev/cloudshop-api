@@ -38,6 +38,10 @@ Config comes from `.env` (dev), `.env.test` (e2e, selected by `NODE_ENV`), valid
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_EMAIL` | admin created by the seed **only if it does not exist**. In production `ADMIN_PASSWORD` and `CORS_ORIGINS` must be set explicitly (the app refuses to start with the defaults) |
 | `FREE_SHIPPING_THRESHOLD`, `FLAT_SHIPPING_COST` | checkout policy, exposed at `GET /api/checkout/config`. The currency is always USD (`STORE_CURRENCY` constant in `orders/domain/checkout.ts`) |
 | `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | PayPal REST credentials (sandbox or live). Blank = PayPal disabled |
+| `BINANCE_PAY_API_KEY`, `BINANCE_PAY_API_SECRET`, `BINANCE_PAY_CURRENCY` (USDT), `BINANCE_PAY_BASE_URL` | Binance Pay merchant API. Blank key/secret = Binance Pay is not offered (`binanceEnabled: false` in the checkout config) |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile bot check on `POST /api/auth/register` (port `CaptchaVerifier`, adapter `TurnstileCaptchaVerifier`). Set both or neither: blank = no check and the sign-up needs no token. When on, the browser sends `captchaToken` in the body; a missing or refused token answers `422 captcha_failed`, and an unreachable Cloudflare `503 captcha_unavailable` (fails closed). The public key reaches the storefront through `GET /api/auth/config`. Login is not checked. |
+| `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` | Brevo transactional email (port `Mailer` in `modules/mail`, adapter `BrevoMailer`, Brevo's HTTPS API). Set the key and the sender together or neither: blank = nothing is sent. `MAIL_FROM_EMAIL` must be a verified sender in Brevo. Today it only tells the owner about each new storefront order: `OrderPlacementService.place` calls `OrderNotificationsService.tryNotify` after the transaction, not awaited, and it never throws (a failure is only logged). The recipient is the *Settings* address (`SettingsService.orderNotificationEmail()`); no address = no email. Orders created by hand in the back office do not send one. |
+| `STOREFRONT_URL`, `PUBLIC_API_URL` | where Binance sends the customer back (`<STOREFRONT_URL>/checkout/binance?ref=...`), and the public address of this API for Binance payment notifications (optional) |
 
 PayPal needs a real REST app from <https://developer.paypal.com> (sandbox first). Without credentials `paypalClientId` is `null` in the checkout config, the PayPal endpoints answer `503 payment_not_configured`, and the storefront falls back to "contact to pay".
 
@@ -65,6 +69,7 @@ src/
     ├── customers/             # back-office customers
     ├── orders/                # admin orders + storefront checkout (quote, contact order, PayPal)
     ├── profile/               # the signed-in customer's saved contact/shipping details
+    ├── settings/              # store-wide parameters (key/value table `site_settings`), edited by the admin; other modules read them through `SettingsService`
     └── dashboard/             # admin stats
 ```
 
@@ -131,6 +136,20 @@ Everything lives under `STORAGE_DIR` (no external storage). The `FileStorage` po
 - **Pictures**: `POST /api/admin/media/images` (admin, multipart field `file`) decodes the file with `sharp`, accepts only jpeg/png/webp/gif (SVG is refused: it can carry scripts), applies the EXIF rotation, strips metadata, caps the longest side at 1600 px and stores WebP as `images/YYYY/MM/<uuid>.webp`. The database keeps the public URL `/api/media/images/YYYY/MM/<uuid>.webp`, served by `GET` with immutable caching. When a category/product/variant stops using a picture it is deleted from disk only if no live record and no order line references it (`MediaService.releaseUnused`).
 - **Order PDFs**: generated with `pdfkit` right after an order is created (checkout, PayPal capture or back office) and regenerated when an admin edits it; stored as `invoices/YYYY/MM/<number>.pdf`. The document is built from the order's own snapshot (`buildOrderDocument`, pure and tested), drawn by the `OrderDocumentRenderer` port. `GET /api/checkout/orders/:id/pdf` (same visibility as the confirmation) and `GET /api/admin/orders/:id/pdf`. If the file is missing it is rebuilt on demand. Generation never makes an order fail.
 - Standard fonts only: characters outside Latin-1 are drawn as `?`.
+
+## Binance Pay
+
+Third way to pay, next to PayPal and "contact to pay". Port `BinancePayGateway` (`orders/domain`), adapter `BinancePayHttpGateway` (merchant API v2 over `fetch`, every request signed with HMAC-SHA512 over `timestamp
+nonce
+body
+`).
+
+1. `POST /api/checkout/binance/orders`: the server prices the cart, opens a Binance order for that total in `BINANCE_PAY_CURRENCY` (USDT, one to one with the dollar) and answers `{ reference, checkoutUrl }`. The reference is our `merchantTradeNo` (32 hex chars) and is stored as a `checkout_intents` row (`provider = binance`).
+2. The customer pays on Binance and returns to the storefront, which calls `POST /api/checkout/binance/orders/:reference/confirm` until it stops answering `422 payment_not_completed`.
+3. Confirming **asks Binance** for the order state (never trusts the redirect), checks it is `PAID` for exactly the expected amount and coin (`409 amount_mismatch` otherwise, refund by hand), claims the intent atomically and creates the paid order like PayPal does. Idempotent.
+4. `POST /api/checkout/binance/webhook` (Binance notification) only re-runs step 3 for the reference it names; its content is not trusted. It always answers `SUCCESS`.
+
+Tests use `FakeBinancePayGateway` (`test/support/test-app.ts`); the HTTP adapter has its own unit test for the signature and the parsing. There is no automatic refund.
 
 ## Cart and site content
 
@@ -243,3 +262,11 @@ The payment provider is a port (`orders/domain/payment-gateway.ts`); `PaypalPaym
 - [ ] Money handled in cents; stock changes atomic and transactional
 - [ ] No new `any`; no secrets; error `code`s documented if clients must translate them
 - [ ] Front-end adapter/spec updated if a response shape changed
+
+## Shipping address and states
+
+`CustomerDetails` (profiles, checkout, order snapshots) carries a required `state`. When `country` is `VE`, `IsStateOfCountry` only accepts one of the 24 federal entities in `common/domain/venezuela.ts` (exact spelling); for any other country the state is free text. Orders and payment intents are JSONB, so records written before the field existed have no `state`: the order and intent repositories read them as `''`, and the PDF/email line is built without a stray comma (`cityLine` in `order-document.ts`). `profiles.state` is a column (migration `0010_profile_state`), and new profiles default to country `VE`. The storefront keeps the same list in `core/model/venezuela.model.ts`.
+
+## Footer social links
+
+`GET /api/content/social` (public) returns `{ instagram, tiktok, facebook, pinterest }` with the address of each network or `null`; `PUT /api/admin/content/social` (admin) replaces all four (a blank or `null` one clears that network; only `http(s)://` addresses are accepted). They are stored in `site_settings` under `social.<network>` and handled by `SettingsService.socialLinks()` / `updateSocialLinks()`. The list of networks (`SOCIAL_NETWORKS` in `modules/settings/domain/settings.ts`) must match the storefront's.

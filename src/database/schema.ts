@@ -57,7 +57,7 @@ export const orderStatus = pgEnum('order_status', [
   'delivered',
   'cancelled',
 ]);
-export const paymentMethod = pgEnum('payment_method', ['paypal', 'contact']);
+export const paymentMethod = pgEnum('payment_method', ['paypal', 'binance', 'contact']);
 export const contactChannel = pgEnum('contact_channel', [
   'email',
   'phone',
@@ -103,8 +103,9 @@ export const profiles = pgTable('profiles', {
   phone: varchar('phone', { length: 40 }).notNull().default(''),
   address: varchar('address', { length: 200 }).notNull().default(''),
   city: varchar('city', { length: 80 }).notNull().default(''),
+  state: varchar('state', { length: 80 }).notNull().default(''),
   zip: varchar('zip', { length: 20 }).notNull().default(''),
-  country: char('country', { length: 2 }).notNull().default('US'),
+  country: char('country', { length: 2 }).notNull().default('VE'),
   updatedAt: moment('updated_at').notNull().defaultNow(),
 });
 
@@ -127,6 +128,17 @@ export const siteContent = pgTable(
   },
   (table) => [primaryKey({ columns: [table.key, table.lang] })],
 );
+
+/**
+ * Store-wide parameters the owner changes from the back office, one row per setting (key and text value).
+ * The meaning and validation of each key live in `modules/settings/domain/settings.ts`; a missing row means "not set".
+ */
+export const siteSettings = pgTable('site_settings', {
+  key: varchar('key', { length: 80 }).primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: moment('updated_at').notNull().defaultNow(),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull().default('system'),
+});
 
 /* ------------------------------- catalog -------------------------------- */
 
@@ -283,6 +295,8 @@ export interface ShippingDetailsJson {
   phone: string;
   address: string;
   city: string;
+  /** Missing on orders and payment intents created before the field existed. */
+  state?: string;
   zip: string;
   country: string;
 }
@@ -393,7 +407,7 @@ export const checkoutIntents = pgTable(
     shipping: jsonb('shipping').$type<ShippingDetailsJson>().notNull(),
     shippingCost: money('shipping_cost').notNull(),
     amount: money('amount').notNull(),
-    currency: char('currency', { length: 3 }).notNull(),
+    currency: varchar('currency', { length: 10 }).notNull(),
     userId: uuid('user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
