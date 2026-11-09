@@ -4,6 +4,7 @@ import request from 'supertest';
 import { AppModule } from '../../src/app.module.js';
 import { MailMessage, Mailer } from '../../src/modules/mail/domain/mailer.js';
 import { CaptchaVerifier } from '../../src/modules/auth/domain/captcha-verifier.js';
+import { TextCaptcha, TextChallenge } from '../../src/modules/auth/domain/text-captcha.js';
 import {
   BinanceCheckout,
   BinanceOrderRequest,
@@ -104,6 +105,27 @@ export class FakeCaptchaVerifier extends CaptchaVerifier {
 }
 
 /**
+ * Stand-in for the typed-characters check. Off by default so ordinary sign-ups need no answer; a test switches it
+ * on, issues a challenge and answers it (the right answer is always `ABC12`).
+ */
+export class FakeTextCaptcha extends TextCaptcha {
+  public enabled = false;
+  private readonly open = new Set<string>();
+  private counter = 0;
+
+  public issue(): TextChallenge {
+    const id = `challenge-${(this.counter += 1)}`;
+    this.open.add(id);
+    return { id, image: 'data:image/svg+xml;base64,PHN2Zy8+' };
+  }
+
+  public verify(id: string, answer: string): boolean {
+    const known = this.open.delete(id);
+    return known && answer.trim().toUpperCase() === 'ABC12';
+  }
+}
+
+/**
  * Stand-in for Brevo. Off by default so ordinary tests send nothing; a test turns it on, reads what was sent,
  * and can make the provider fail.
  */
@@ -129,6 +151,7 @@ export interface TestContext {
   gateway: FakePaymentGateway;
   binance: FakeBinancePayGateway;
   captcha: FakeCaptchaVerifier;
+  textCaptcha: FakeTextCaptcha;
   mailer: FakeMailer;
   http: () => ReturnType<typeof request>;
 }
@@ -137,6 +160,7 @@ export async function createTestApp(): Promise<TestContext> {
   const gateway = new FakePaymentGateway();
   const binance = new FakeBinancePayGateway();
   const captcha = new FakeCaptchaVerifier();
+  const textCaptcha = new FakeTextCaptcha();
   const mailer = new FakeMailer();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PaymentGateway)
@@ -145,6 +169,8 @@ export async function createTestApp(): Promise<TestContext> {
     .useValue(binance)
     .overrideProvider(CaptchaVerifier)
     .useValue(captcha)
+    .overrideProvider(TextCaptcha)
+    .useValue(textCaptcha)
     .overrideProvider(Mailer)
     .useValue(mailer)
     .compile();
@@ -153,7 +179,7 @@ export async function createTestApp(): Promise<TestContext> {
   app.setGlobalPrefix('api');
   await app.init();
 
-  return { app, gateway, binance, captcha, mailer, http: () => request(app.getHttpServer()) };
+  return { app, gateway, binance, captcha, textCaptcha, mailer, http: () => request(app.getHttpServer()) };
 }
 
 export const shipping = {

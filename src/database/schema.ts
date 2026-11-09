@@ -424,6 +424,25 @@ export const checkoutIntents = pgTable(
   ],
 );
 
+/* ------------------------------ analytics ------------------------------- */
+
+/**
+ * One row per page opened by a visitor who accepted analytics. It holds no address, cookie or account: `visitor_hash`
+ * is keyed with the server secret and the day, so it tells two visitors apart within a day and nothing more.
+ */
+export const pageViews = pgTable(
+  'page_views',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    createdAt: moment('created_at').notNull().defaultNow(),
+    visitorHash: varchar('visitor_hash', { length: 32 }).notNull(),
+    path: varchar('path', { length: 300 }).notNull(),
+    referrerHost: varchar('referrer_host', { length: 120 }),
+    device: varchar('device', { length: 10 }).notNull(),
+  },
+  (table) => [index('page_views_created_idx').on(table.createdAt)],
+);
+
 /* ------------------------------ relations ------------------------------- */
 
 export const categoryRelations = relations(categories, ({ many }) => ({

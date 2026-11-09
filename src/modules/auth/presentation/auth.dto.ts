@@ -41,4 +41,16 @@ export class RegisterDto {
   @IsString()
   @MaxLength(2048)
   public captchaToken?: string;
+
+  /** Identifier of the picture issued by `GET /auth/captcha`. Required while the character check is on. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  public textCaptchaId?: string;
+
+  /** What the visitor typed from that picture. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  public textCaptchaAnswer?: string;
 }

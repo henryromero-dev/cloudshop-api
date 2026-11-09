@@ -78,6 +78,13 @@
       "when": 1794157245390,
       "tag": "0010_profile_state",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794181840481,
+      "tag": "0011_page_views",
+      "breakpoints": true
     }
   ]
 }

@@ -29,13 +29,13 @@ describe('Auth', () => {
 
     it('advertises no site key while the check is off', async () => {
       const { body } = await ctx.http().get('/api/auth/config').expect(200);
-      expect(body).toEqual({ captchaSiteKey: null });
+      expect(body).toEqual({ captchaSiteKey: null, textCaptcha: false });
     });
 
     it('advertises the site key once the check is on', async () => {
       ctx.captcha.enable();
       const { body } = await ctx.http().get('/api/auth/config').expect(200);
-      expect(body).toEqual({ captchaSiteKey: 'test-site-key' });
+      expect(body).toEqual({ captchaSiteKey: 'test-site-key', textCaptcha: false });
     });
 
     it('registers with a genuine token and rejects a missing or fake one with 422', async () => {
@@ -52,6 +52,35 @@ describe('Auth', () => {
     it('does not require a token for login', async () => {
       ctx.captcha.enable();
       await ctx.http().post('/api/auth/login').send({ username: 'admin', password: 'admin123' }).expect(200);
+    });
+  });
+
+  describe('sign-up character check', () => {
+    afterEach(() => {
+      ctx.textCaptcha.enabled = false;
+    });
+
+    it('is advertised in the config only while on', async () => {
+      ctx.textCaptcha.enabled = true;
+      const { body } = await ctx.http().get('/api/auth/config').expect(200);
+      expect(body.textCaptcha).toBe(true);
+    });
+
+    it('issues a picture and id on demand, without logging in', async () => {
+      const { body } = await ctx.http().get('/api/auth/captcha').expect(200);
+      expect(body).toEqual({ id: expect.any(String), image: expect.stringMatching(/^data:image\/svg\+xml;base64,/) });
+    });
+
+    // One sign-up only: /auth/register allows 10 a minute per address and this file is already close to it.
+    // Wrong, missing, reused and expired answers are covered by the service and generator unit tests.
+    it('registers with the characters read from a freshly issued picture', async () => {
+      ctx.textCaptcha.enabled = true;
+      const { id } = (await ctx.http().get('/api/auth/captcha')).body;
+      await ctx
+        .http()
+        .post('/api/auth/register')
+        .send({ username: uniqueName('typed'), password: 'secret-pass-1', textCaptchaId: id, textCaptchaAnswer: 'abc12' })
+        .expect(201);
     });
   });
 

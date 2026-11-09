@@ -13,6 +13,7 @@ import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { ContentModule } from './modules/content/content.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { CustomersModule } from './modules/customers/customers.module.js';
+import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
@@ -39,6 +40,7 @@ import { ReferenceDataModule } from './modules/reference-data/reference-data.mod
     OrdersModule,
     ProfileModule,
     DashboardModule,
+    AnalyticsModule,
     HealthModule,
   ],
   providers: [

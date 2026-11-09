@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthenticatedUser, UserRole } from '../../../common/auth/roles.js';
-import { ConflictError, EntityNotFoundError, InvalidCredentialsError } from '../../../common/errors/domain.errors.js';
+import { CaptchaUnavailableError, ConflictError, EntityNotFoundError, InvalidCredentialsError } from '../../../common/errors/domain.errors.js';
 import { CaptchaVerifier } from '../domain/captcha-verifier.js';
+import { TextCaptcha, TextChallenge } from '../domain/text-captcha.js';
 import { PasswordHasher } from '../domain/password-hasher.js';
 import { TokenService } from '../domain/token-service.js';
 import { NewUser, User } from '../domain/user.js';
@@ -54,11 +55,26 @@ class ScriptedCaptcha extends CaptchaVerifier {
   public enabled = false;
   public readonly siteKey = 'site-key';
   public accepted = new Set<string>();
+  public unavailable = false;
   public seen: { token: string; remoteIp?: string }[] = [];
 
   public async verify(token: string, remoteIp?: string) {
     this.seen.push({ token, remoteIp });
+    if (this.unavailable) throw new CaptchaUnavailableError();
     return this.accepted.has(token);
+  }
+}
+
+class ScriptedTextCaptcha extends TextCaptcha {
+  public enabled = false;
+  public seen: { id: string; answer: string }[] = [];
+
+  public issue(): TextChallenge {
+    return { id: 'c1', image: 'data:' };
+  }
+  public verify(id: string, answer: string) {
+    this.seen.push({ id, answer });
+    return id === 'c1' && answer === 'ABC12';
   }
 }
 
@@ -66,11 +82,13 @@ describe('AuthService', () => {
   let users: InMemoryUsers;
   let service: AuthService;
   let captcha: ScriptedCaptcha;
+  let textCaptcha: ScriptedTextCaptcha;
 
   beforeEach(() => {
     users = new InMemoryUsers();
     captcha = new ScriptedCaptcha();
-    service = new AuthService(users, new ReversingHasher(), new PlainTokens(), captcha);
+    textCaptcha = new ScriptedTextCaptcha();
+    service = new AuthService(users, new ReversingHasher(), new PlainTokens(), captcha, textCaptcha);
   });
 
   it('registers a customer, never an admin, and never exposes the hash', async () => {
@@ -87,6 +105,71 @@ describe('AuthService', () => {
 
     await expect(service.register({ username: 'MARIA', password: 'secret-pass-1' })).rejects.toMatchObject({ code: 'username_taken' });
     await expect(service.register({ username: 'other', password: 'secret-pass-1', email: 'M@EXAMPLE.COM' })).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  describe('typed-characters check', () => {
+    beforeEach(() => {
+      textCaptcha.enabled = true;
+    });
+
+    it('creates the account when the characters match', async () => {
+      await service.register({ username: 'maria', password: 'secret-pass-1' }, { textId: 'c1', textAnswer: 'ABC12' });
+      expect(users.items).toHaveLength(1);
+    });
+
+    it('asks for the characters when they are missing, and refuses wrong ones, creating nothing', async () => {
+      await expect(service.register({ username: 'maria', password: 'secret-pass-1' })).rejects.toMatchObject({ code: 'text_captcha_required' });
+      await expect(
+        service.register({ username: 'maria', password: 'secret-pass-1' }, { textId: 'c1', textAnswer: 'nope' }),
+      ).rejects.toMatchObject({ code: 'text_captcha_failed' });
+      expect(users.items).toHaveLength(0);
+    });
+
+    describe('next to Turnstile', () => {
+      beforeEach(() => {
+        captcha.enabled = true;
+        captcha.accepted.add('good');
+      });
+
+      it('needs no characters while Turnstile vouches for the visitor', async () => {
+        await service.register({ username: 'maria', password: 'secret-pass-1' }, { token: 'good' });
+        expect(textCaptcha.seen).toHaveLength(0);
+      });
+
+      it('falls back to the characters when no token arrives (blocked script) or Turnstile refuses it', async () => {
+        await expect(service.register({ username: 'maria', password: 'secret-pass-1' })).rejects.toMatchObject({ code: 'text_captcha_required' });
+        await expect(service.register({ username: 'maria', password: 'secret-pass-1' }, { token: 'bad' })).rejects.toMatchObject({
+          code: 'text_captcha_required',
+        });
+
+        await service.register({ username: 'maria', password: 'secret-pass-1' }, { textId: 'c1', textAnswer: 'ABC12' });
+        expect(users.items).toHaveLength(1);
+      });
+
+      it('falls back to the characters when Turnstile cannot be reached', async () => {
+        captcha.unavailable = true;
+        await expect(service.register({ username: 'maria', password: 'secret-pass-1' }, { token: 'good' })).rejects.toMatchObject({
+          code: 'text_captcha_required',
+        });
+
+        await service.register({ username: 'maria', password: 'secret-pass-1' }, { token: 'good', textId: 'c1', textAnswer: 'ABC12' });
+        expect(users.items).toHaveLength(1);
+      });
+
+      it('still reports an outage when there is no fallback', async () => {
+        textCaptcha.enabled = false;
+        captcha.unavailable = true;
+        await expect(service.register({ username: 'maria', password: 'secret-pass-1' }, { token: 'good' })).rejects.toBeInstanceOf(
+          CaptchaUnavailableError,
+        );
+      });
+    });
+
+    it('is skipped entirely when switched off', async () => {
+      textCaptcha.enabled = false;
+      await service.register({ username: 'maria', password: 'secret-pass-1' });
+      expect(textCaptcha.seen).toHaveLength(0);
+    });
   });
 
   describe('bot check', () => {

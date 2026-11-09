@@ -5,11 +5,13 @@ import { JwtModule } from '@nestjs/jwt';
 import type { Env } from '../../config/env.js';
 import { AuthService } from './application/auth.service.js';
 import { CaptchaVerifier } from './domain/captcha-verifier.js';
+import { TextCaptcha } from './domain/text-captcha.js';
 import { PasswordHasher } from './domain/password-hasher.js';
 import { TokenService } from './domain/token-service.js';
 import { UserRepository } from './domain/user.repository.js';
 import { BcryptPasswordHasher } from './infrastructure/bcrypt-password-hasher.js';
 import { DrizzleUserRepository } from './infrastructure/drizzle-user.repository.js';
+import { SvgTextCaptcha } from './infrastructure/svg-text-captcha.js';
 import { TurnstileCaptchaVerifier } from './infrastructure/turnstile-captcha-verifier.js';
 import { JwtTokenService } from './infrastructure/jwt-token-service.js';
 import { AuthController } from './presentation/auth.controller.js';
@@ -35,6 +37,7 @@ import { RolesGuard } from './presentation/roles.guard.js';
     { provide: PasswordHasher, useClass: BcryptPasswordHasher },
     { provide: TokenService, useClass: JwtTokenService },
     { provide: CaptchaVerifier, useClass: TurnstileCaptchaVerifier },
+    { provide: TextCaptcha, useClass: SvgTextCaptcha },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

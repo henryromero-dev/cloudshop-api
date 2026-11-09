@@ -26,8 +26,8 @@ export interface SeedOptions {
   adminUsername: string;
   adminPassword: string;
   adminEmail: string;
-  /** Where the demo product pictures are written (the API's STORAGE_DIR). */
   storageDir: string;
+  demoData?: boolean;
 }
 
 const SEEDER = 'seed';
@@ -36,7 +36,7 @@ const SEED_TAX = 10;
 
 /**
  * Idempotent: reference data and the admin account are upserted every run, while the demo catalog, customers and
- * orders are only inserted when the tables are empty (so re-running never duplicates or overwrites real data).
+ * orders are only inserted when the tables are empty and `demoData` is not turned off (so re-running never duplicates or overwrites real data).
  */
 export async function seedDatabase(connectionString: string, options: SeedOptions): Promise<void> {
   const pool = new pg.Pool({ connectionString, max: 1 });
@@ -46,7 +46,7 @@ export async function seedDatabase(connectionString: string, options: SeedOption
       const reference = await seedReferenceData(tx as unknown as Db);
       await seedAdmin(tx as unknown as Db, options);
       const [{ total }] = await tx.select({ total: sql<number>`count(*)::int` }).from(schema.products);
-      if (total === 0) {
+      if (total === 0 && (options.demoData ?? true)) {
         const categoryIds = await seedCategories(tx as unknown as Db);
         const storage = new LocalDiskFileStorage(resolve(process.cwd(), options.storageDir));
         const variantsByProduct = await seedProducts(tx as unknown as Db, reference, categoryIds, storage);

@@ -8,6 +8,7 @@ import {
   InvalidCredentialsError,
 } from '../../../common/errors/domain.errors.js';
 import { CaptchaVerifier } from '../domain/captcha-verifier.js';
+import { TextCaptcha } from '../domain/text-captcha.js';
 import { PasswordHasher } from '../domain/password-hasher.js';
 import { TokenService } from '../domain/token-service.js';
 import { Session, User, UserView, toUserView } from '../domain/user.js';
@@ -17,6 +18,8 @@ import { UserRepository } from '../domain/user.repository.js';
 export interface CaptchaProof {
   token?: string;
   remoteIp?: string;
+  textId?: string;
+  textAnswer?: string;
 }
 
 export interface RegisterCommand {
@@ -38,6 +41,7 @@ export class AuthService {
     private readonly hasher: PasswordHasher,
     private readonly tokens: TokenService,
     private readonly captcha: CaptchaVerifier,
+    private readonly textCaptcha: TextCaptcha,
   ) {
     this.decoyHash = this.hasher.hash(randomUUID());
   }
@@ -83,11 +87,31 @@ export class AuthService {
 
   /** Runs before anything else so a bot learns nothing about which usernames or emails exist. */
   private async requireHuman(proof: CaptchaProof): Promise<void> {
-    if (!this.captcha.enabled) {
+    const fallback = this.textCaptcha.enabled;
+    if (!this.captcha.enabled && !fallback) {
       return;
     }
-    if (!proof.token || !(await this.captcha.verify(proof.token, proof.remoteIp))) {
+    if (this.captcha.enabled && proof.token) {
+      try {
+        if (await this.captcha.verify(proof.token, proof.remoteIp)) {
+          return;
+        }
+      } catch (error) {
+        // Provider unreachable. With the typed characters as a fallback the visitor can still get in.
+        if (!fallback) {
+          throw error;
+        }
+      }
+    }
+    if (!fallback) {
       throw new BusinessRuleError('The bot check failed. Please try again.', 'captcha_failed');
+    }
+    // Turnstile could not vouch for the visitor (not configured, blocked, down or refused): the characters must.
+    if (!proof.textId || !proof.textAnswer) {
+      throw new BusinessRuleError('Type the characters shown in the image.', 'text_captcha_required');
+    }
+    if (!this.textCaptcha.verify(proof.textId, proof.textAnswer)) {
+      throw new BusinessRuleError('The characters do not match. Please try again.', 'text_captcha_failed');
     }
   }
 

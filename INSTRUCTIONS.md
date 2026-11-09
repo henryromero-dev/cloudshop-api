@@ -274,3 +274,7 @@ The payment provider is a port (`orders/domain/payment-gateway.ts`); `PaypalPaym
 ## Under construction mode
 
 `GET /api/content/maintenance` (public) answers `{ enabled }`; `PUT /api/admin/content/maintenance` (admin, body `{ enabled: boolean }`) turns it on or off. It is stored in `site_settings` under `site.maintenance` (`"true"`, and no row when off) by `SettingsService.maintenance()` / `updateMaintenance()`. While it is on, **starting a purchase is refused** with `503 store_closed` (`StoreClosedError`, checked by `CheckoutService.requireOpen`): `POST /checkout/orders` (contact to pay), `POST /checkout/paypal/orders` and `POST /checkout/binance/orders`. An admin is let through (to try the checkout before opening). What is **not** blocked, on purpose: payments already underway (PayPal capture, Binance confirm and webhook: the customer already approved or paid, and refusing would leave money moved with no order), pricing (`/checkout/quote`), the checkout settings, reading an order or its PDF, the catalog, and orders created by hand in the back office.
+
+## Deployment
+
+Production runs on a Hetzner server (Docker Compose behind Caddy). **How to deploy, verify and operate it is in `C:\dev\cloudshop-deploy\deploy.md`: read it before deploying.** The API image is built from this folder's `Dockerfile`; the `migrate` job there applies `drizzle/` migrations and the seed (`SEED_DEMO_DATA=false` in production). Never commit or push, and never print the server's secrets.

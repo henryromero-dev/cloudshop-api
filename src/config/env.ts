@@ -26,6 +26,8 @@ export const envSchema = z.object({
   ADMIN_USERNAME: z.string().min(3).default('admin'),
   ADMIN_PASSWORD: z.string().min(8).default('admin123'),
   ADMIN_EMAIL: z.email().default('admin@baddies.test'),
+  /** Load the demo catalog, customers and orders when the seed finds an empty catalog. Turn it off for a real shop. */
+  SEED_DEMO_DATA: z.stringbool().default(true),
   FREE_SHIPPING_THRESHOLD: z.coerce.number().nonnegative().default(75),
   FLAT_SHIPPING_COST: z.coerce.number().nonnegative().default(5.99),
   PAYPAL_ENV: z.enum(['sandbox', 'live']).default('sandbox'),
@@ -44,6 +46,8 @@ export const envSchema = z.object({
   /** Cloudflare Turnstile keys for the sign-up bot check. Both blank = no check. */
   TURNSTILE_SITE_KEY: z.string().optional(),
   TURNSTILE_SECRET_KEY: z.string().optional(),
+  /** Sign-up fallback for when Turnstile is missing, blocked or down: type the random characters of a picture. On by default. */
+  TEXT_CAPTCHA_ENABLED: z.stringbool().default(true),
   /** Brevo transactional email. Blank key or sender = no emails are sent. */
   BREVO_API_KEY: z.string().optional(),
   /** Sender address; it must be a verified sender (or on an authenticated domain) in Brevo. */

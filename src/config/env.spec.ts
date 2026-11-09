@@ -17,6 +17,12 @@ describe('validateEnv', () => {
     expect(env.PAYPAL_ENV).toBe('sandbox');
   });
 
+  it('loads the demo data by default, and a real shop can turn it off', () => {
+    expect(validateEnv(valid).SEED_DEMO_DATA).toBe(true);
+    expect(validateEnv({ ...valid, SEED_DEMO_DATA: 'false' }).SEED_DEMO_DATA).toBe(false);
+    expect(validateEnv({ ...valid, SEED_DEMO_DATA: 'true' }).SEED_DEMO_DATA).toBe(true);
+  });
+
   it('splits a comma-separated list of CORS origins', () => {
     expect(validateEnv({ ...valid, CORS_ORIGINS: 'https://a.test, https://b.test ,' }).CORS_ORIGINS).toEqual([
       'https://a.test',
