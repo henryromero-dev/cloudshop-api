@@ -85,6 +85,13 @@
       "when": 1794181840481,
       "tag": "0011_page_views",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794338332631,
+      "tag": "0012_magazine_pages",
+      "breakpoints": true
     }
   ]
 }

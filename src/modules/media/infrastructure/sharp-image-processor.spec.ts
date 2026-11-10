@@ -25,6 +25,14 @@ describe('SharpImageProcessor', () => {
     expect([small.width, small.height]).toEqual([120, 60]);
   });
 
+  it('keeps a bigger size when it is asked for, and still never enlarges', async () => {
+    const wide = await sharp(await processor.normalize(await solid(4000, 1000).png().toBuffer(), 2400)).metadata();
+    expect([wide.width, wide.height]).toEqual([2400, 600]);
+
+    const small = await sharp(await processor.normalize(await solid(120, 60).png().toBuffer(), 2400)).metadata();
+    expect([small.width, small.height]).toEqual([120, 60]);
+  });
+
   it('applies the EXIF orientation and strips the metadata', async () => {
     const rotated = await solid(200, 100).jpeg().withMetadata({ orientation: 6 }).toBuffer();
 

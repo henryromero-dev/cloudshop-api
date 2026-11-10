@@ -11,6 +11,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { CartModule } from './modules/cart/cart.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { ContentModule } from './modules/content/content.module.js';
+import { MagazineModule } from './modules/magazine/magazine.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { CustomersModule } from './modules/customers/customers.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
@@ -35,6 +36,7 @@ import { ReferenceDataModule } from './modules/reference-data/reference-data.mod
     CatalogModule,
     CartModule,
     ContentModule,
+    MagazineModule,
     SettingsModule,
     CustomersModule,
     OrdersModule,

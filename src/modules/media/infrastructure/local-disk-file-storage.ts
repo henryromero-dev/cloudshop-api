@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, resolve, sep } from 'node:path';
-import { FileStorage } from '../domain/file-storage.js';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { FileStorage, StoredFile } from '../domain/file-storage.js';
 
 const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
 
@@ -38,6 +38,32 @@ export class LocalDiskFileStorage extends FileStorage {
 
   public async remove(key: string): Promise<void> {
     await rm(this.pathOf(key), { force: true });
+  }
+
+  public async list(prefix: string): Promise<StoredFile[]> {
+    const found: StoredFile[] = [];
+    const walk = async (directory: string): Promise<void> => {
+      let entries;
+      try {
+        entries = await readdir(directory, { withFileTypes: true });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          return;
+        }
+        throw error;
+      }
+      for (const entry of entries) {
+        const path = join(directory, entry.name);
+        if (entry.isDirectory()) {
+          await walk(path);
+        } else if (entry.isFile() && !entry.name.endsWith('.tmp')) {
+          const info = await stat(path);
+          found.push({ key: relative(this.root, path).split(sep).join('/'), bytes: info.size, modifiedAt: info.mtime });
+        }
+      }
+    };
+    await walk(this.pathOf(prefix));
+    return found;
   }
 
   private pathOf(key: string): string {

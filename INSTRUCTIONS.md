@@ -231,10 +231,22 @@ The payment provider is a port (`orders/domain/payment-gateway.ts`); `PaypalPaym
 7. `npm run typecheck && npm run lint && npm test && npm run test:e2e`.
 8. If the response shape changed, update the front-end port/adapter (`../cloudshop/src/app/infrastructure/http`) and its spec.
 
+## Comments and duplicated code
+
+### Do not add comments to files that have none
+
+Comments are the exception, not the default. A file or area that carries no comments stays without them: do not add JSDoc, `//` notes or section banners that narrate what the code does. Name things so the code reads on its own. A short comment is only justified for something the code cannot say (a hidden constraint, a non-obvious invariant, the WHY), and then it matches the surrounding file's style. Adding comments to a file that had none is bad practice.
+
+### Reuse what exists, never duplicate it
+
+Before writing a helper, validator, mapper, query, DTO or service method, search the codebase (by name, by concept and by a piece of the logic) for one that already does it, and use or extend it. Copying or re-implementing existing code is bad practice: if the existing piece almost fits, generalise it in the lowest layer that needs it (`common/` when several modules use it) instead of forking it. Two copies of the same logic are two places to fix, and they drift apart.
+
 ## Forbidden patterns
 
 | Forbidden | Use instead |
 |---|---|
+| Comments added to a file that has none | let the code read on its own; only the WHY, only when needed |
+| Copying or re-writing logic that already exists | find it, reuse it or extend it in the lowest shared layer |
 | Business rules in controllers or repositories | application services |
 | Drizzle / SQL / `Database` outside `infrastructure/` and `database/` | a port + adapter |
 | Importing another module's `infrastructure/` | the port that module exports |
@@ -261,6 +273,7 @@ The payment provider is a port (`orders/domain/payment-gateway.ts`); `PaypalPaym
 - [ ] Unit + e2e tests added; `npm run typecheck`, `lint`, `test`, `test:e2e` pass
 - [ ] Money handled in cents; stock changes atomic and transactional
 - [ ] No new `any`; no secrets; error `code`s documented if clients must translate them
+- [ ] No comments added to files that had none; nothing duplicated that already existed (searched before writing)
 - [ ] Front-end adapter/spec updated if a response shape changed
 
 ## Shipping address and states

@@ -27,6 +27,25 @@ describe('LocalDiskFileStorage', () => {
     expect(await storage.read('images/2026/11/a.webp')).toBeNull();
   });
 
+  it('lists the files under a prefix, from every folder, with their size and date', async () => {
+    await storage.write('images/2026/10/a.webp', Buffer.from('12345'));
+    await storage.write('images/2026/11/b.webp', Buffer.from('123'));
+    await storage.write('invoices/2026/11/BD-1.pdf', Buffer.from('pdf'));
+
+    const files = await storage.list('images');
+    expect(files.map((file) => file.key).sort()).toEqual(['images/2026/10/a.webp', 'images/2026/11/b.webp']);
+    expect(files.find((file) => file.key.endsWith('a.webp'))?.bytes).toBe(5);
+    expect(files[0].modifiedAt).toBeInstanceOf(Date);
+  });
+
+  it('lists nothing for a prefix that has no files yet', async () => {
+    expect(await storage.list('images')).toEqual([]);
+  });
+
+  it('refuses a prefix that tries to leave the root', async () => {
+    await expect(storage.list('../outside')).rejects.toThrow();
+  });
+
   it('overwrites atomically and leaves no temporary files behind', async () => {
     await storage.write('invoices/2026/11/BD-1.pdf', Buffer.from('one'));
     await storage.write('invoices/2026/11/BD-1.pdf', Buffer.from('two'));

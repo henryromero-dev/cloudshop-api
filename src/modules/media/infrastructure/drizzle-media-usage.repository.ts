@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { imageUrlFor } from '../../../common/domain/media.js';
 import { Database } from '../../../database/database.service.js';
 import {
   categories,
+  magazinePages,
   orderItems,
   products,
   variants,
@@ -45,6 +46,12 @@ export class DrizzleMediaUsage extends MediaUsage {
           .select({ id: orderItems.id })
           .from(orderItems)
           .where(eq(orderItems.image, url))
+          .limit(1),
+      () =>
+        db
+          .select({ id: magazinePages.id })
+          .from(magazinePages)
+          .where(sql`${magazinePages.doc}::text like ${`%${url}%`}`)
           .limit(1),
     ];
     for (const check of checks) {

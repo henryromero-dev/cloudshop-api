@@ -443,6 +443,32 @@ export const pageViews = pgTable(
   (table) => [index('page_views_created_idx').on(table.createdAt)],
 );
 
+/* ------------------------------- magazine ------------------------------- */
+
+/**
+ * Shape of a magazine page canvas is owned by the magazine module (`page-document.ts`), which validates it with zod;
+ * the schema file stays free of imports, so here it is just a JSON object.
+ */
+export type PageDocumentJson = Record<string, unknown>;
+
+/**
+ * The pages of the storefront magazine, one continuous list ordered by `position`. `doc` is the whole canvas of the
+ * page (background + stacked elements); the API validates and sanitizes it before it reaches this column.
+ * Only `published` pages are shown to visitors. Pages are really deleted: nothing else points at them.
+ */
+export const magazinePages = pgTable(
+  'magazine_pages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    position: integer('position').notNull(),
+    title: varchar('title', { length: 120 }).notNull(),
+    published: boolean('published').notNull().default(false),
+    doc: jsonb('doc').$type<PageDocumentJson>().notNull(),
+    ...audit,
+  },
+  (table) => [index('magazine_pages_position_idx').on(table.position)],
+);
+
 /* ------------------------------ relations ------------------------------- */
 
 export const categoryRelations = relations(categories, ({ many }) => ({
