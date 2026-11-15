@@ -57,7 +57,7 @@ export const orderStatus = pgEnum('order_status', [
   'delivered',
   'cancelled',
 ]);
-export const paymentMethod = pgEnum('payment_method', ['paypal', 'binance', 'contact']);
+export const paymentMethod = pgEnum('payment_method', ['paypal', 'binance', 'pago_movil', 'contact']);
 export const contactChannel = pgEnum('contact_channel', [
   'email',
   'phone',
@@ -325,6 +325,12 @@ export const orders = pgTable(
     }).unique(),
     payerEmail: varchar('payer_email', { length: 254 }),
     contactChannel: contactChannel('contact_channel'),
+    paymentPagoMovil: jsonb('payment_pago_movil').$type<{
+      amountVes: number;
+      rate: number;
+      bankCode: string;
+      phone: string;
+    }>(),
     invoiceKey: varchar('invoice_key', { length: 160 }),
     /** True while the order is holding units of stock. "Contact to pay" orders only hold it once the admin takes them. */
     stockReserved: boolean('stock_reserved').notNull().default(false),

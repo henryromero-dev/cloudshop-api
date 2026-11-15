@@ -66,6 +66,7 @@ const toDomain = (row: OrderAggregate): Order => ({
         transactionId: row.paymentTransactionId,
         payerEmail: row.payerEmail,
         contactChannel: row.contactChannel,
+        ...(row.paymentPagoMovil ? { pagoMovil: row.paymentPagoMovil } : {}),
       }
     : null,
   stockReserved: row.stockReserved,
@@ -155,6 +156,7 @@ export class DrizzleOrderRepository extends OrderRepository {
           paymentTransactionId: order.payment?.transactionId ?? null,
           payerEmail: order.payment?.payerEmail ?? null,
           contactChannel: order.payment?.contactChannel ?? null,
+          paymentPagoMovil: order.payment?.pagoMovil ?? null,
           stockReserved: order.stockReserved,
           createdBy: actor,
           updatedBy: actor,

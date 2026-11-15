@@ -38,6 +38,8 @@ export abstract class OrderDocumentRenderer {
   public abstract render(model: OrderDocumentModel): Promise<Buffer>;
 }
 
+export const formatBolivares = (amount: number): string => `Bs. ${amount.toFixed(2)}`;
+
 const capitalize = (value: string): string =>
   value.charAt(0).toUpperCase() + value.slice(1);
 
@@ -61,6 +63,16 @@ function describePayment(
       method: 'Binance Pay',
       details: [
         payment.transactionId ? `Transaction ${payment.transactionId}` : '',
+      ].filter(Boolean),
+    };
+  }
+  if (payment.method === 'pago_movil') {
+    return {
+      method: 'Pago Móvil',
+      details: [
+        payment.pagoMovil ? `Amount ${formatBolivares(payment.pagoMovil.amountVes)}` : '',
+        payment.transactionId ? `Reference ${payment.transactionId}` : '',
+        'Payment pending confirmation',
       ].filter(Boolean),
     };
   }

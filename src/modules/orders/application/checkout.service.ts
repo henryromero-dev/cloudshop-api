@@ -36,6 +36,7 @@ import { BinancePayGateway } from '../domain/binance-pay-gateway.js';
 import { PaymentGateway } from '../domain/payment-gateway.js';
 import { OrderDocumentsService, OrderPdf } from './order-documents.service.js';
 import { OrderPlacementService } from './order-placement.service.js';
+import { PagoMovilService } from './pago-movil.service.js';
 import { QuoteService } from './quote.service.js';
 
 const STOREFRONT_ACTOR = 'storefront';
@@ -72,12 +73,17 @@ export class CheckoutService {
     private readonly products: ProductRepository,
     private readonly documents: OrderDocumentsService,
     private readonly settings: SettingsService,
+    private readonly pagoMovil: PagoMovilService,
     @Inject(CHECKOUT_POLICY) private readonly policy: CheckoutPolicy,
   ) {}
 
   /** Public checkout settings the storefront needs: currency, shipping rules and the PayPal client id. */
-  public config(): CheckoutConfig {
-    return { ...this.policy, binanceEnabled: this.binance.enabled };
+  public async config(): Promise<CheckoutConfig> {
+    return {
+      ...this.policy,
+      binanceEnabled: this.binance.enabled,
+      pagoMovil: await this.pagoMovil.config(),
+    };
   }
 
   public quote(items: CartItem[]): Promise<Quote> {
@@ -109,6 +115,48 @@ export class CheckoutService {
       userId: user?.id ?? null,
       actor: user?.username ?? STOREFRONT_ACTOR,
       // Nothing is paid yet: the units are taken from stock when the admin takes the order in the back office.
+      reserveStock: false,
+    });
+  }
+
+  /** The customer already sent the bolívares: the order is saved pending with the amount fixed at today's rate, and the store marks it paid after checking its statement. */
+  public async placePagoMovilOrder(
+    command: {
+      items: CartItem[];
+      shipping: ShippingDetails;
+      reference: string;
+      bankCode: string;
+      phone: string;
+    },
+    user?: AuthenticatedUser,
+  ): Promise<Order> {
+    await this.requireOpen(user);
+    const pagoMovil = await this.pagoMovil.config();
+    if (!pagoMovil) {
+      throw new PaymentNotConfiguredError();
+    }
+    const quote = await this.quotes.quote(command.items);
+    return this.placement.place({
+      lines: quote.lines,
+      shippingCost: quote.shippingCost,
+      shipping: command.shipping,
+      payment: {
+        method: PaymentMethod.PagoMovil,
+        // Banks number their references on their own, so the bank is part of what makes it unique (the column is unique).
+        transactionId: `${command.bankCode}-${command.reference}`,
+        payerEmail: null,
+        contactChannel: null,
+        pagoMovil: {
+          amountVes: this.pagoMovil.toBolivares(quote.total, pagoMovil.rate),
+          rate: pagoMovil.rate,
+          bankCode: command.bankCode,
+          phone: command.phone,
+        },
+      },
+      status: OrderStatus.Pending,
+      userId: user?.id ?? null,
+      actor: user?.username ?? STOREFRONT_ACTOR,
+      // Nothing is confirmed yet: like "contact to pay", the stock is taken when the admin marks the order paid.
       reserveStock: false,
     });
   }
@@ -396,7 +444,14 @@ export class CheckoutService {
       customerId: null,
       shipping: null,
       payment: order.payment
-        ? { ...order.payment, payerEmail: null, transactionId: null }
+        ? {
+            ...order.payment,
+            payerEmail: null,
+            transactionId: null,
+            ...(order.payment.pagoMovil
+              ? { pagoMovil: { ...order.payment.pagoMovil, phone: '' } }
+              : {}),
+          }
         : null,
     };
   }

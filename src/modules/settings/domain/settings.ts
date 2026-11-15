@@ -15,6 +15,17 @@ export const CONTACT_FIELDS = ['email', 'phone'] as const;
 export type ContactField = (typeof CONTACT_FIELDS)[number];
 export type ContactInfo = Record<ContactField, string | null>;
 
+/** The store's Pago Móvil account: where customers send the money. Every field is needed for the method to be offered. */
+export const PAGO_MOVIL_FIELDS = ['bankCode', 'phone', 'document'] as const;
+export type PagoMovilField = (typeof PAGO_MOVIL_FIELDS)[number];
+export type PagoMovilAccount = Record<PagoMovilField, string | null>;
+
+/** The last bolívar rate fetched, kept so Pago Móvil survives a restart while the rate source is down. */
+export interface StoredRate {
+  rate: number;
+  updatedAt: Date;
+}
+
 /**
  * Every store-wide parameter, with the key it is stored under. Adding a setting means adding a key here,
  * a field to `Settings`, and its mapping in `SettingsService`.
@@ -23,11 +34,14 @@ export const SettingKey = {
   OrderNotificationEmail: 'orders.notification_email',
   /** "true" while the storefront is closed for visitors; the row does not exist otherwise. */
   Maintenance: 'site.maintenance',
+  PagoMovilRate: 'pagomovil.rate',
+  PagoMovilRateAt: 'pagomovil.rate_at',
 } as const;
 export type SettingKey =
   | (typeof SettingKey)[keyof typeof SettingKey]
   | `social.${SocialNetwork}`
-  | `contact.${ContactField}`;
+  | `contact.${ContactField}`
+  | `pagomovil.${PagoMovilField}`;
 
 /** The parameters as the rest of the app sees them; `null` means "not set". */
 export interface Settings {

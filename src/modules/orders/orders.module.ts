@@ -11,6 +11,7 @@ import { OrderDocumentsService } from './application/order-documents.service.js'
 import { OrderNotificationsService } from './application/order-notifications.service.js';
 import { OrderPlacementService } from './application/order-placement.service.js';
 import { OrdersAdminService } from './application/orders-admin.service.js';
+import { PagoMovilService } from './application/pago-movil.service.js';
 import { QuoteService } from './application/quote.service.js';
 import {
   CHECKOUT_POLICY,
@@ -22,9 +23,11 @@ import { OrderRepository } from './domain/order.js';
 import { STOREFRONT_BASE_URL } from './domain/order-notification.js';
 import { OrderDocumentRenderer } from './domain/order-document.js';
 import { BinancePayGateway } from './domain/binance-pay-gateway.js';
+import { ExchangeRateGateway } from './domain/exchange-rate.js';
 import { PaymentGateway } from './domain/payment-gateway.js';
 import { DrizzleCheckoutIntentRepository } from './infrastructure/drizzle-checkout-intent.repository.js';
 import { DrizzleOrderRepository } from './infrastructure/drizzle-order.repository.js';
+import { BcvExchangeRateGateway } from './infrastructure/bcv-exchange-rate-gateway.js';
 import { BinancePayHttpGateway } from './infrastructure/binance-pay-http-gateway.js';
 import { PaypalPaymentGateway } from './infrastructure/paypal-payment-gateway.js';
 import { PdfkitOrderDocumentRenderer } from './infrastructure/pdfkit-order-document.renderer.js';
@@ -43,6 +46,7 @@ import {
     OrderDocumentsService,
     OrderNotificationsService,
     CheckoutService,
+    PagoMovilService,
     OrdersAdminService,
     { provide: OrderRepository, useClass: DrizzleOrderRepository },
     {
@@ -51,6 +55,7 @@ import {
     },
     { provide: PaymentGateway, useClass: PaypalPaymentGateway },
     { provide: BinancePayGateway, useClass: BinancePayHttpGateway },
+    { provide: ExchangeRateGateway, useClass: BcvExchangeRateGateway },
     { provide: OrderDocumentRenderer, useClass: PdfkitOrderDocumentRenderer },
     {
       provide: STOREFRONT_BASE_URL,

@@ -4,14 +4,17 @@ import {
   ArrayMinSize,
   IsArray,
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
   IsUUID,
+  Matches,
   Max,
   Min,
   ValidateNested,
 } from 'class-validator';
+import { VENEZUELA_BANK_CODES, VENEZUELA_MOBILE_PHONE } from '../../../common/domain/venezuela.js';
 import { CustomerDetailsDto } from '../../../common/presentation/customer-details.dto.js';
 import { MAX_LINE_QUANTITY } from '../domain/checkout.js';
 import { ContactChannel, OrderStatus } from '../domain/order.js';
@@ -50,6 +53,20 @@ export class BinancePaymentRequestDto extends QuoteRequestDto {
   @ValidateNested()
   @Type(() => CustomerDetailsDto)
   public shipping!: CustomerDetailsDto;
+}
+
+export class PagoMovilOrderRequestDto extends QuoteRequestDto {
+  @ValidateNested()
+  @Type(() => CustomerDetailsDto)
+  public shipping!: CustomerDetailsDto;
+
+  @Matches(/^\d{4,20}$/, { message: 'reference must be 4 to 20 digits' })
+  public reference!: string;
+
+  @IsIn(VENEZUELA_BANK_CODES) public bankCode!: string;
+
+  @Matches(VENEZUELA_MOBILE_PHONE, { message: 'phone must be a Venezuelan mobile number like 04141234567' })
+  public phone!: string;
 }
 
 export class AdminOrderItemDto {

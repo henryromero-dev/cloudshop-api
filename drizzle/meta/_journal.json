@@ -92,6 +92,13 @@
       "when": 1794338332631,
       "tag": "0012_magazine_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1794764097299,
+      "tag": "0013_pago_movil",
+      "breakpoints": true
     }
   ]
 }

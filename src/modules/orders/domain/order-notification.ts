@@ -1,5 +1,5 @@
 import { Order, OrderPayment } from './order.js';
-import { buildOrderDocument } from './order-document.js';
+import { buildOrderDocument, formatBolivares } from './order-document.js';
 
 /** Where a link to an order in the back office is built from: `<this>/backoffice/order/<id>`. */
 export const STOREFRONT_BASE_URL = Symbol('STOREFRONT_BASE_URL');
@@ -29,6 +29,17 @@ function describePaymentForOwner(payment: OrderPayment | null): string {
   if (payment.method === 'binance') {
     return `Binance Pay${payment.transactionId ? `, transaction ${payment.transactionId}` : ''}`;
   }
+  if (payment.method === 'pago_movil') {
+    const details = payment.pagoMovil;
+    return [
+      'Pago Móvil, check it in your bank statement',
+      payment.transactionId ? `reference ${payment.transactionId}` : '',
+      details ? `amount ${formatBolivares(details.amountVes)} (rate ${details.rate})` : '',
+      details ? `paid from phone ${details.phone}` : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+  }
   return `Contact to pay: the customer expects to be contacted${payment.contactChannel ? ` via ${payment.contactChannel}` : ''}`;
 }
 
@@ -44,7 +55,7 @@ export function buildOrderNotification(context: {
   const link = `${context.baseUrl.replace(/\/$/, '')}/backoffice/order/${order.id}`;
   const total = doc.totals[doc.totals.length - 1].value;
   const payment = describePaymentForOwner(order.payment);
-  const needsAction = order.payment?.method === 'contact';
+  const needsAction = order.payment?.method === 'contact' || order.payment?.method === 'pago_movil';
 
   const subject = `New order ${order.number}: ${total}${needsAction ? ' (payment pending)' : ''}`;
 

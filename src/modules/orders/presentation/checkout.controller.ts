@@ -20,6 +20,7 @@ import { STORE_CURRENCY } from '../domain/checkout.js';
 import {
   BinancePaymentRequestDto,
   ContactOrderRequestDto,
+  PagoMovilOrderRequestDto,
   PaypalPaymentRequestDto,
   QuoteRequestDto,
 } from './orders.dto.js';
@@ -59,6 +60,15 @@ export class CheckoutController {
     @CurrentUser() user?: AuthenticatedUser,
   ) {
     return this.checkout.placeContactOrder(body, user);
+  }
+
+  /** Pago Móvil: the customer already sent the money and gives the bank reference; saved as pending until the store confirms it. */
+  @Post('pago-movil/orders')
+  public placePagoMovilOrder(
+    @Body() body: PagoMovilOrderRequestDto,
+    @CurrentUser() user?: AuthenticatedUser,
+  ) {
+    return this.checkout.placePagoMovilOrder(body, user);
   }
 
   /** PayPal step 1: returns the PayPal order id for the buttons' `createOrder`. */

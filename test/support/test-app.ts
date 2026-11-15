@@ -11,6 +11,7 @@ import {
   BinanceOrderState,
   BinancePayGateway,
 } from '../../src/modules/orders/domain/binance-pay-gateway.js';
+import { ExchangeRate, ExchangeRateGateway } from '../../src/modules/orders/domain/exchange-rate.js';
 import {
   CapturedPayment,
   CreatedPayment,
@@ -75,6 +76,19 @@ export class FakeBinancePayGateway extends BinancePayGateway {
   /** Simulates the customer paying on Binance. */
   public pay(merchantTradeNo: string, override: Partial<BinanceOrderState> = {}): void {
     this.states.set(merchantTradeNo, { status: 'paid', ...override });
+  }
+}
+
+/** Stand-in for the BCV rate source: a fixed rate a test can change, or make fail. */
+export class FakeExchangeRateGateway extends ExchangeRateGateway {
+  public rate = 100;
+  public failure: Error | null = null;
+  public calls = 0;
+
+  public async fetchUsdRate(): Promise<ExchangeRate> {
+    this.calls += 1;
+    if (this.failure) throw this.failure;
+    return { rate: this.rate, updatedAt: new Date('2026-11-13T12:00:00Z') };
   }
 }
 
@@ -150,6 +164,7 @@ export interface TestContext {
   app: INestApplication;
   gateway: FakePaymentGateway;
   binance: FakeBinancePayGateway;
+  rates: FakeExchangeRateGateway;
   captcha: FakeCaptchaVerifier;
   textCaptcha: FakeTextCaptcha;
   mailer: FakeMailer;
@@ -159,6 +174,7 @@ export interface TestContext {
 export async function createTestApp(): Promise<TestContext> {
   const gateway = new FakePaymentGateway();
   const binance = new FakeBinancePayGateway();
+  const rates = new FakeExchangeRateGateway();
   const captcha = new FakeCaptchaVerifier();
   const textCaptcha = new FakeTextCaptcha();
   const mailer = new FakeMailer();
@@ -167,6 +183,8 @@ export async function createTestApp(): Promise<TestContext> {
     .useValue(gateway)
     .overrideProvider(BinancePayGateway)
     .useValue(binance)
+    .overrideProvider(ExchangeRateGateway)
+    .useValue(rates)
     .overrideProvider(CaptchaVerifier)
     .useValue(captcha)
     .overrideProvider(TextCaptcha)
@@ -179,7 +197,7 @@ export async function createTestApp(): Promise<TestContext> {
   app.setGlobalPrefix('api');
   await app.init();
 
-  return { app, gateway, binance, captcha, textCaptcha, mailer, http: () => request(app.getHttpServer()) };
+  return { app, gateway, binance, rates, captcha, textCaptcha, mailer, http: () => request(app.getHttpServer()) };
 }
 
 export const shipping = {

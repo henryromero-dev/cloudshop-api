@@ -4,7 +4,7 @@ import { CurrentUser, Roles } from '../../../common/auth/decorators.js';
 import { UserRole } from '../../../common/auth/roles.js';
 import type { AuthenticatedUser } from '../../../common/auth/roles.js';
 import { SettingsService } from '../application/settings.service.js';
-import { SaveSettingsDto } from './settings.dto.js';
+import { SavePagoMovilAccountDto, SaveSettingsDto } from './settings.dto.js';
 
 @ApiTags('admin / settings')
 @ApiBearerAuth()
@@ -24,5 +24,18 @@ export class AdminSettingsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.settings.update(body, user.username);
+  }
+
+  @Get('pago-movil')
+  public pagoMovil() {
+    return this.settings.pagoMovilAccount();
+  }
+
+  @Put('pago-movil')
+  public savePagoMovil(
+    @Body() body: SavePagoMovilAccountDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.settings.updatePagoMovilAccount(body, user.username);
   }
 }

@@ -2,11 +2,14 @@ import { Injectable } from '@nestjs/common';
 import {
   CONTACT_FIELDS,
   ContactInfo,
+  PAGO_MOVIL_FIELDS,
+  PagoMovilAccount,
   SOCIAL_NETWORKS,
   SettingKey,
   Settings,
   SettingsRepository,
   SocialLinks,
+  StoredRate,
 } from '../domain/settings.js';
 
 @Injectable()
@@ -84,6 +87,37 @@ export class SettingsService {
       await this.write(`contact.${field}`, contact[field], actor);
     }
     return this.contactInfo();
+  }
+
+  public async pagoMovilAccount(): Promise<PagoMovilAccount> {
+    const stored = await this.settings.findAll();
+    return Object.fromEntries(
+      PAGO_MOVIL_FIELDS.map((field) => [field, stored.get(`pagomovil.${field}`) ?? null]),
+    ) as PagoMovilAccount;
+  }
+
+  public async updatePagoMovilAccount(
+    account: PagoMovilAccount,
+    actor: string,
+  ): Promise<PagoMovilAccount> {
+    for (const field of PAGO_MOVIL_FIELDS) {
+      await this.write(`pagomovil.${field}`, account[field], actor);
+    }
+    return this.pagoMovilAccount();
+  }
+
+  public async storedRate(): Promise<StoredRate | null> {
+    const stored = await this.settings.findAll();
+    const rate = Number(stored.get(SettingKey.PagoMovilRate));
+    const updatedAt = new Date(stored.get(SettingKey.PagoMovilRateAt) ?? '');
+    return Number.isFinite(rate) && rate > 0 && !Number.isNaN(updatedAt.getTime())
+      ? { rate, updatedAt }
+      : null;
+  }
+
+  public async saveRate(rate: StoredRate, actor: string): Promise<void> {
+    await this.settings.upsert(SettingKey.PagoMovilRate, String(rate.rate), actor);
+    await this.settings.upsert(SettingKey.PagoMovilRateAt, rate.updatedAt.toISOString(), actor);
   }
 
   private socialFrom(stored: Map<string, string>): SocialLinks {

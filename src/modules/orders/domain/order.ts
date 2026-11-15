@@ -33,6 +33,7 @@ export function canMoveTo(from: OrderStatus, to: OrderStatus): boolean {
 export const PaymentMethod = {
   PayPal: 'paypal',
   Binance: 'binance',
+  PagoMovil: 'pago_movil',
   Contact: 'contact',
 } as const;
 export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
@@ -67,11 +68,25 @@ export interface OrderShipping {
   details: ShippingDetails;
 }
 
+/** What a Pago Móvil order needs to be checked against the bank statement. The reference is the order's `transactionId`. */
+export interface PagoMovilPayment {
+  /** Bolívares the customer has to send, fixed when the order was placed. */
+  amountVes: number;
+  /** Bolívares per dollar used for that amount. */
+  rate: number;
+  /** Bank the customer paid from (four-digit code). */
+  bankCode: string;
+  /** Phone number the customer paid from. */
+  phone: string;
+}
+
 export interface OrderPayment {
   method: PaymentMethod;
   transactionId: string | null;
   payerEmail: string | null;
   contactChannel: ContactChannel | null;
+  /** Only on Pago Móvil orders. */
+  pagoMovil?: PagoMovilPayment;
 }
 
 export interface OrderTotals {

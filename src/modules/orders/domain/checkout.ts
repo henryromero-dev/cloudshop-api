@@ -9,8 +9,19 @@ export interface CheckoutPolicy {
   paypalClientId: string | null;
 }
 
-/** What the storefront needs to know: the policy plus which online payment methods are available. */
-export type CheckoutConfig = CheckoutPolicy & { binanceEnabled: boolean };
+export interface PagoMovilConfig {
+  bankCode: string;
+  bankName: string;
+  phone: string;
+  document: string;
+  rate: number;
+  rateUpdatedAt: string;
+}
+
+export type CheckoutConfig = CheckoutPolicy & {
+  binanceEnabled: boolean;
+  pagoMovil: PagoMovilConfig | null;
+};
 
 export const CHECKOUT_POLICY = Symbol('CHECKOUT_POLICY');
 

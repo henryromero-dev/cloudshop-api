@@ -43,6 +43,8 @@ export const envSchema = z.object({
   STOREFRONT_URL: z.url().default('http://localhost:4200'),
   /** Public address of this API, so Binance can notify payments (`<PUBLIC_API_URL>/api/checkout/binance/webhook`). Optional: the storefront also confirms on return. */
   PUBLIC_API_URL: z.url().optional(),
+  /** Where the bolívar rate for Pago Móvil is read from. Must answer `{ rates: { usd }, updatedAt }`. */
+  BCV_RATES_URL: z.url().default('https://bcv.justcarlux.dev/api/v1/rates'),
   /** Cloudflare Turnstile keys for the sign-up bot check. Both blank = no check. */
   TURNSTILE_SITE_KEY: z.string().optional(),
   TURNSTILE_SECRET_KEY: z.string().optional(),

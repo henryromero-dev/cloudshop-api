@@ -65,6 +65,7 @@ describe('Commerce', () => {
         flatShippingCost: 5.99,
         paypalClientId: null,
         binanceEnabled: false,
+        pagoMovil: null,
       });
     });
   });
