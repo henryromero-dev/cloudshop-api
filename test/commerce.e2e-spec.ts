@@ -206,8 +206,25 @@ describe('Commerce', () => {
       const { body } = await place('Zulia').expect(201);
       expect(body.shipping.details).toMatchObject({ state: 'Zulia', country: 'VE' });
 
-      const stored = await ctx.http().get(`/api/checkout/orders/${body.id}`).expect(200);
+      const stored = await asAdmin(ctx.http().get(`/api/checkout/orders/${body.id}`)).expect(200);
       expect(stored.body.shipping.details.state).toBe('Zulia');
+    });
+
+    it('hides the address and payer data of a guest order from anyone but an admin', async () => {
+      const variant = await createVariant(2, 40);
+      const placed = await ctx
+        .http()
+        .post('/api/checkout/orders')
+        .send({ items: [{ variantId: variant.id, quantity: 1 }], shipping, contactChannel: 'email' })
+        .expect(201);
+
+      const anonymous = await ctx.http().get(`/api/checkout/orders/${placed.body.id}`).expect(200);
+      expect(anonymous.body).toMatchObject({ id: placed.body.id, number: placed.body.number, total: placed.body.total, shipping: null, customerId: null });
+      expect(anonymous.body.items).toHaveLength(1);
+      expect(JSON.stringify(anonymous.body)).not.toContain(shipping.address);
+
+      const admin = await asAdmin(ctx.http().get(`/api/checkout/orders/${placed.body.id}`)).expect(200);
+      expect(admin.body.shipping.details.address).toBe(shipping.address);
     });
   });
 

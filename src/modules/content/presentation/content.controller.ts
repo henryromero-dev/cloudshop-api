@@ -5,6 +5,7 @@ import { UserRole } from '../../../common/auth/roles.js';
 import type { AuthenticatedUser } from '../../../common/auth/roles.js';
 import { ContentService } from '../application/content.service.js';
 import { SettingsService } from '../../settings/application/settings.service.js';
+import { SaveContactDto } from './contact.dto.js';
 import { SaveContentDto } from './content.dto.js';
 import { SaveMaintenanceDto } from './maintenance.dto.js';
 import { SaveSocialLinksDto } from './social-links.dto.js';
@@ -30,6 +31,12 @@ export class ContentController {
     return this.settings.socialLinks();
   }
 
+  /** The store's public contact details; a field that is not set is `null` and is not shown. */
+  @Get('contact')
+  public contact() {
+    return this.settings.contactInfo();
+  }
+
   /** Whether the storefront is "under construction" for visitors. The storefront reads it before drawing anything. */
   @Get('maintenance')
   public async maintenance() {
@@ -53,6 +60,14 @@ export class AdminContentController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return { enabled: await this.settings.updateMaintenance(body.enabled, user.username) };
+  }
+
+  @Put('contact')
+  public saveContact(
+    @Body() body: SaveContactDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.settings.updateContactInfo(body, user.username);
   }
 
   @Put('social')

@@ -374,16 +374,31 @@ export class CheckoutService {
   }
 
   /**
-   * Confirmation lookup. Orders of signed-in customers are private to them (and admins);
-   * guest orders are reachable by their unguessable id.
+   * Confirmation lookup. Orders of signed-in customers are private to them (and admins).
+   * Guest orders are reachable by their unguessable id, so anyone holding the link (and not an admin)
+   * gets a trimmed copy without the shipping address or payer data.
    */
   public async getOrder(id: string, user?: AuthenticatedUser): Promise<Order> {
     const order = await this.requireOrder(id);
-    const isOwner = !order.userId || order.userId === user?.id;
-    if (!isOwner && user?.role !== UserRole.Admin) {
-      throw new EntityNotFoundError('Order', id);
+    const isAdmin = user?.role === UserRole.Admin;
+    if (order.userId) {
+      if (order.userId !== user?.id && !isAdmin) {
+        throw new EntityNotFoundError('Order', id);
+      }
+      return order;
     }
-    return order;
+    return isAdmin ? order : this.withoutPersonalData(order);
+  }
+
+  private withoutPersonalData(order: Order): Order {
+    return {
+      ...order,
+      customerId: null,
+      shipping: null,
+      payment: order.payment
+        ? { ...order.payment, payerEmail: null, transactionId: null }
+        : null,
+    };
   }
 
   /** The order's PDF, with the same visibility rules as the confirmation. */

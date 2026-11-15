@@ -10,6 +10,11 @@ export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
 /** Profile address of the store on each network; `null` means "not set", and the storefront then shows no link. */
 export type SocialLinks = Record<SocialNetwork, string | null>;
 
+/** How customers can reach the store; each one is optional and the storefront only shows the ones that are set. */
+export const CONTACT_FIELDS = ['email', 'phone'] as const;
+export type ContactField = (typeof CONTACT_FIELDS)[number];
+export type ContactInfo = Record<ContactField, string | null>;
+
 /**
  * Every store-wide parameter, with the key it is stored under. Adding a setting means adding a key here,
  * a field to `Settings`, and its mapping in `SettingsService`.
@@ -21,7 +26,8 @@ export const SettingKey = {
 } as const;
 export type SettingKey =
   | (typeof SettingKey)[keyof typeof SettingKey]
-  | `social.${SocialNetwork}`;
+  | `social.${SocialNetwork}`
+  | `contact.${ContactField}`;
 
 /** The parameters as the rest of the app sees them; `null` means "not set". */
 export interface Settings {

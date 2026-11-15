@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  CONTACT_FIELDS,
+  ContactInfo,
   SOCIAL_NETWORKS,
   SettingKey,
   Settings,
@@ -63,6 +65,25 @@ export class SettingsService {
       await this.write(`social.${network}`, links[network], actor);
     }
     return this.socialLinks();
+  }
+
+  /** The store's public contact details. A field that is not set is `null`, so the storefront leaves it out. */
+  public async contactInfo(): Promise<ContactInfo> {
+    const stored = await this.settings.findAll();
+    return Object.fromEntries(
+      CONTACT_FIELDS.map((field) => [field, stored.get(`contact.${field}`) ?? null]),
+    ) as ContactInfo;
+  }
+
+  /** Replaces the contact details. A blank one clears that field. */
+  public async updateContactInfo(
+    contact: ContactInfo,
+    actor: string,
+  ): Promise<ContactInfo> {
+    for (const field of CONTACT_FIELDS) {
+      await this.write(`contact.${field}`, contact[field], actor);
+    }
+    return this.contactInfo();
   }
 
   private socialFrom(stored: Map<string, string>): SocialLinks {
