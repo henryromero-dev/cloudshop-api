@@ -26,6 +26,25 @@ export interface StoredRate {
   updatedAt: Date;
 }
 
+/** The most addresses that can receive the notice of a purchase. */
+export const MAX_NOTIFICATION_EMAILS = 10;
+
+/** The addresses in a list typed with commas (or semicolons), without blanks or repeats. */
+export function parseEmailList(text: string | null | undefined): string[] {
+  const seen = new Set<string>();
+  return (text ?? '')
+    .split(/[,;]/)
+    .map((email) => email.trim())
+    .filter((email) => {
+      const key = email.toLowerCase();
+      if (!email || seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
+}
+
 /**
  * Every store-wide parameter, with the key it is stored under. Adding a setting means adding a key here,
  * a field to `Settings`, and its mapping in `SettingsService`.

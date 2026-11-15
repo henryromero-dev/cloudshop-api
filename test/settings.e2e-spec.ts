@@ -55,6 +55,20 @@ describe('Store settings', () => {
     expect(blank.body).toEqual({ orderNotificationEmail: null });
   });
 
+  it('keeps several emails separated by commas, tidied up', async () => {
+    const saved = await asAdmin(ctx.http().put('/api/admin/settings'))
+      .send({ orderNotificationEmail: ' owner@example.com ,partner@example.com;owner@example.com' })
+      .expect(200);
+
+    expect(saved.body).toEqual({ orderNotificationEmail: 'owner@example.com, partner@example.com' });
+  });
+
+  it('refuses a list with one address that is not an email, or with too many', async () => {
+    for (const orderNotificationEmail of ['owner@example.com, nope', Array.from({ length: 11 }, (_, i) => `a${i}@example.com`).join(',')]) {
+      await asAdmin(ctx.http().put('/api/admin/settings')).send({ orderNotificationEmail }).expect(400);
+    }
+  });
+
   it('refuses anything that is not an email', async () => {
     for (const orderNotificationEmail of ['not-an-email', 42, `${'a'.repeat(250)}@example.com`]) {
       await asAdmin(ctx.http().put('/api/admin/settings')).send({ orderNotificationEmail }).expect(400);

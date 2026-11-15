@@ -46,7 +46,7 @@ export class BrevoMailer extends Mailer {
         },
         body: JSON.stringify({
           sender: this.sender,
-          to: [{ email: message.to }],
+          to: [message.to].flat().map((email) => ({ email })),
           subject: message.subject,
           htmlContent: message.html,
           textContent: message.text,

@@ -1,5 +1,6 @@
 export interface MailMessage {
-  to: string;
+  /** One address, or several: each of them gets the same message. */
+  to: string | string[];
   subject: string;
   /** Plain-text version, for mail clients that do not render HTML. */
   text: string;

@@ -29,7 +29,17 @@ describe('SettingsService', () => {
 
   it('starts with nothing set', async () => {
     expect(await service.get()).toEqual({ orderNotificationEmail: null });
-    expect(await service.orderNotificationEmail()).toBeNull();
+    expect(await service.orderNotificationEmails()).toEqual([]);
+  });
+
+  it('saves several addresses typed with commas, tidied up and without repeats', async () => {
+    const saved = await service.update(
+      { orderNotificationEmail: ' owner@example.com,, Partner@example.com ; OWNER@example.com ' },
+      'admin',
+    );
+
+    expect(saved).toEqual({ orderNotificationEmail: 'owner@example.com, Partner@example.com' });
+    expect(await service.orderNotificationEmails()).toEqual(['owner@example.com', 'Partner@example.com']);
   });
 
   it('saves the trimmed value and records who changed it', async () => {
@@ -39,7 +49,7 @@ describe('SettingsService', () => {
     );
 
     expect(saved).toEqual({ orderNotificationEmail: 'owner@example.com' });
-    expect(await service.orderNotificationEmail()).toBe('owner@example.com');
+    expect(await service.orderNotificationEmails()).toEqual(['owner@example.com']);
     expect(store.actors.get(SettingKey.OrderNotificationEmail)).toBe('admin');
   });
 
@@ -49,7 +59,7 @@ describe('SettingsService', () => {
     await service.update({ orderNotificationEmail: 'owner@example.com' }, 'admin');
     await service.updateSocialLinks({ instagram: 'https://instagram.com/baddies', tiktok: null, facebook: null, pinterest: null }, 'admin');
 
-    expect(await service.orderNotificationEmail()).toBe('owner@example.com');
+    expect(await service.orderNotificationEmails()).toEqual(['owner@example.com']);
     expect((await service.socialLinks()).instagram).toBe('https://instagram.com/baddies');
   });
 
@@ -87,7 +97,7 @@ describe('SettingsService', () => {
     await service.update({ orderNotificationEmail: 'owner@example.com' }, 'admin');
 
     await service.update({ orderNotificationEmail: null }, 'admin');
-    expect(await service.orderNotificationEmail()).toBeNull();
+    expect(await service.orderNotificationEmails()).toEqual([]);
 
     await service.update({ orderNotificationEmail: 'owner@example.com' }, 'admin');
     await service.update({ orderNotificationEmail: '   ' }, 'admin');

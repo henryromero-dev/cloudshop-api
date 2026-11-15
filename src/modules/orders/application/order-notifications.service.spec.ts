@@ -16,7 +16,7 @@ class RecordingMailer extends Mailer {
   }
 }
 
-const settingsWith = (email: string | null) => ({ orderNotificationEmail: async () => email }) as unknown as SettingsService;
+const settingsWith = (email: string | null) => ({ orderNotificationEmails: async () => (email ? email.split(',') : []) }) as unknown as SettingsService;
 
 const order = {
   id: 'o-1',
@@ -39,11 +39,18 @@ describe('OrderNotificationsService', () => {
     mailer = new RecordingMailer();
   });
 
+  it('tells every address the owner set, in the same message', async () => {
+    await new OrderNotificationsService(mailer, settingsWith('owner@example.com,partner@example.com'), 'https://shop.test').tryNotify(order);
+
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0].to).toEqual(['owner@example.com', 'partner@example.com']);
+  });
+
   it('emails the owner address from the settings', async () => {
     await new OrderNotificationsService(mailer, settingsWith('owner@example.com'), 'https://shop.test').tryNotify(order);
 
     expect(mailer.sent).toHaveLength(1);
-    expect(mailer.sent[0].to).toBe('owner@example.com');
+    expect(mailer.sent[0].to).toEqual(['owner@example.com']);
     expect(mailer.sent[0].subject).toContain('BD-1');
   });
 

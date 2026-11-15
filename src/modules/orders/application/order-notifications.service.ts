@@ -29,8 +29,8 @@ export class OrderNotificationsService {
       if (!this.mailer.enabled) {
         return;
       }
-      const to = await this.settings.orderNotificationEmail();
-      if (!to) {
+      const to = await this.settings.orderNotificationEmails();
+      if (!to.length) {
         return;
       }
       await this.mailer.send({

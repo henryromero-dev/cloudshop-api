@@ -1,12 +1,25 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsIn, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { isEmail, IsIn, IsString, Matches, MaxLength, Validate, ValidateIf, ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
+import { MAX_NOTIFICATION_EMAILS, parseEmailList } from '../domain/settings.js';
 import { VENEZUELA_BANK_CODES, VENEZUELA_MOBILE_PHONE } from '../../../common/domain/venezuela.js';
+
+@ValidatorConstraint({ name: 'emailList' })
+class EmailListConstraint implements ValidatorConstraintInterface {
+  public validate(value: unknown): boolean {
+    const emails = parseEmailList(typeof value === 'string' ? value : '');
+    return emails.length <= MAX_NOTIFICATION_EMAILS && emails.every((email) => isEmail(email));
+  }
+
+  public defaultMessage(): string {
+    return `orderNotificationEmail must be up to ${MAX_NOTIFICATION_EMAILS} valid emails separated by commas`;
+  }
+}
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const blank = (value: unknown) => value === null || value === '';
 
 export class SaveSettingsDto {
-  /** Email that receives a notice for each new purchase. `null` or blank turns the notification off. */
+  /** Emails, separated by commas, that receive a notice for each new purchase. `null` or blank turns it off. */
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
@@ -16,8 +29,8 @@ export class SaveSettingsDto {
       dto.orderNotificationEmail !== '',
   )
   @IsString()
-  @IsEmail()
-  @MaxLength(254)
+  @Validate(EmailListConstraint)
+  @MaxLength(1000)
   public orderNotificationEmail!: string | null;
 }
 

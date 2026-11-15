@@ -28,9 +28,9 @@ export class OrderChatNotificationsService {
       }
       const to =
         message.sender === MessageSender.Customer
-          ? await this.settings.orderNotificationEmail()
-          : (order.shipping?.details.email ?? null);
-      if (!to) {
+          ? await this.settings.orderNotificationEmails()
+          : [order.shipping?.details.email].filter((email): email is string => !!email);
+      if (!to.length) {
         return;
       }
       await this.mailer.send({

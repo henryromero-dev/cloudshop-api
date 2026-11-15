@@ -17,7 +17,7 @@ class RecordingMailer extends Mailer {
   }
 }
 
-const settingsWith = (email: string | null) => ({ orderNotificationEmail: async () => email }) as unknown as SettingsService;
+const settingsWith = (email: string | null) => ({ orderNotificationEmails: async () => (email ? email.split(',') : []) }) as unknown as SettingsService;
 
 const order = {
   id: 'o-1',
@@ -48,14 +48,14 @@ describe('OrderChatNotificationsService', () => {
     await service().tryNotify(order, messageFrom(MessageSender.Customer), null);
 
     expect(mailer.sent).toHaveLength(1);
-    expect(mailer.sent[0].to).toBe('owner@example.com');
+    expect(mailer.sent[0].to).toEqual(['owner@example.com']);
   });
 
   it('emails the customer, at the address of the order, when the store replies', async () => {
     await service().tryNotify(order, messageFrom(MessageSender.Admin), null);
 
     expect(mailer.sent).toHaveLength(1);
-    expect(mailer.sent[0].to).toBe('bea@example.com');
+    expect(mailer.sent[0].to).toEqual(['bea@example.com']);
   });
 
   it('stays quiet when the same side wrote a moment ago, and speaks again after a while', async () => {

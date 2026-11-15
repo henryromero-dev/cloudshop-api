@@ -48,7 +48,7 @@ describe('Order notification email', () => {
 
     await vi.waitFor(() => expect(ctx.mailer.sent).toHaveLength(1));
     const [mail] = ctx.mailer.sent;
-    expect(mail.to).toBe('owner@example.com');
+    expect(mail.to).toEqual(['owner@example.com']);
     expect(mail.subject).toContain(body.number);
     expect(mail.subject).toContain('payment pending');
     expect(mail.text).toContain(`/backoffice/order/${body.id}`);

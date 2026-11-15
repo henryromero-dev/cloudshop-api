@@ -234,7 +234,7 @@ describe('Order chat', () => {
 
       await customerSays('Primera pregunta', chatOrder.id).expect(201);
       await vi.waitFor(() => expect(ctx.mailer.sent).toHaveLength(1));
-      expect(ctx.mailer.sent[0].to).toBe('owner@example.com');
+      expect(ctx.mailer.sent[0].to).toEqual(['owner@example.com']);
       expect(ctx.mailer.sent[0].subject).toContain('New message on order');
       expect(ctx.mailer.sent[0].text).toContain('Primera pregunta');
       expect(ctx.mailer.sent[0].text).toContain(`/backoffice/order/${chatOrder.id}`);
@@ -245,7 +245,7 @@ describe('Order chat', () => {
 
       await adminSays('Te respondo', chatOrder.id).expect(201);
       await vi.waitFor(() => expect(ctx.mailer.sent).toHaveLength(2));
-      expect(ctx.mailer.sent[1].to).toBe(shipping.email);
+      expect(ctx.mailer.sent[1].to).toEqual([shipping.email]);
       expect(ctx.mailer.sent[1].subject).toContain('new reply on your order');
       expect(ctx.mailer.sent[1].text).toContain(`/orders/${chatOrder.id}`);
     });

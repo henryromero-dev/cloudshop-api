@@ -10,6 +10,7 @@ import {
   SettingsRepository,
   SocialLinks,
   StoredRate,
+  parseEmailList,
 } from '../domain/settings.js';
 
 @Injectable()
@@ -28,15 +29,15 @@ export class SettingsService {
   public async update(settings: Settings, actor: string): Promise<Settings> {
     await this.write(
       SettingKey.OrderNotificationEmail,
-      settings.orderNotificationEmail,
+      parseEmailList(settings.orderNotificationEmail).join(', '),
       actor,
     );
     return this.get();
   }
 
-  /** Where to tell the owner about a new purchase, or `null` when the owner has not asked for it. */
-  public async orderNotificationEmail(): Promise<string | null> {
-    return (await this.get()).orderNotificationEmail;
+  /** Where to tell the owner about a new purchase. Empty when the owner has not asked for it. */
+  public async orderNotificationEmails(): Promise<string[]> {
+    return parseEmailList((await this.get()).orderNotificationEmail);
   }
 
   /** Whether the storefront is closed for visitors ("under construction"). Off unless an admin turned it on. */
