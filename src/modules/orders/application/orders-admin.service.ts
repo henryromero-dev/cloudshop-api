@@ -19,6 +19,8 @@ import {
   calculateItemTotal,
   calculateOrderTotals,
 } from '../domain/order-pricing.js';
+import { OrderMessageRepository } from '../domain/order-message.js';
+import { OrderChatService } from './order-chat.service.js';
 import { OrderDocumentsService, OrderPdf } from './order-documents.service.js';
 
 export interface AdminOrderItemCommand {
@@ -26,6 +28,11 @@ export interface AdminOrderItemCommand {
   quantity: number;
   discount?: number;
   tax?: number;
+}
+
+export interface AdminOrderSummary extends OrderSummary {
+  /** Messages from the customer waiting for an answer. */
+  unreadMessages: number;
 }
 
 export interface AdminOrderCommand {
@@ -46,11 +53,17 @@ export class OrdersAdminService {
     private readonly customers: CustomerRepository,
     private readonly products: ProductRepository,
     private readonly documents: OrderDocumentsService,
+    private readonly chat: OrderChatService,
+    private readonly messages: OrderMessageRepository,
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
-  public listPage(request: PageRequest): Promise<Page<OrderSummary>> {
-    return this.orders.list(request);
+  public async listPage(request: PageRequest): Promise<Page<AdminOrderSummary>> {
+    const page = await this.orders.list(request);
+    const unread = new Map(
+      (await this.messages.unreadForOrders(page.items.map((order) => order.id))).map((entry) => [entry.orderId, entry.count]),
+    );
+    return { ...page, items: page.items.map((order) => ({ ...order, unreadMessages: unread.get(order.id) ?? 0 })) };
   }
 
   public async get(id: string): Promise<Order> {
@@ -149,6 +162,9 @@ export class OrdersAdminService {
       throw new EntityNotFoundError('Order', id);
     }
     await this.documents.tryGenerate(updated);
+    if (updated.status !== current.status) {
+      await this.chat.tryPostStatusChange(updated);
+    }
     return updated;
   }
 

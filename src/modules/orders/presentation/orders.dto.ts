@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -8,9 +8,11 @@ import {
   IsInt,
   IsNumber,
   IsOptional,
+  IsString,
   IsUUID,
   Matches,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -18,6 +20,7 @@ import { VENEZUELA_BANK_CODES, VENEZUELA_MOBILE_PHONE } from '../../../common/do
 import { CustomerDetailsDto } from '../../../common/presentation/customer-details.dto.js';
 import { MAX_LINE_QUANTITY } from '../domain/checkout.js';
 import { ContactChannel, OrderStatus } from '../domain/order.js';
+import { MAX_MESSAGE_LENGTH } from '../domain/order-message.js';
 
 const MAX_CART_LINES = 50;
 
@@ -94,4 +97,12 @@ export class AdminOrderBodyDto {
   @ValidateNested({ each: true })
   @Type(() => AdminOrderItemDto)
   public items!: AdminOrderItemDto[];
+}
+
+export class SendMessageDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(MAX_MESSAGE_LENGTH)
+  public body?: string;
 }

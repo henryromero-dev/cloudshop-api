@@ -57,6 +57,7 @@ export const orderStatus = pgEnum('order_status', [
   'delivered',
   'cancelled',
 ]);
+export const messageSender = pgEnum('message_sender', ['customer', 'admin', 'system']);
 export const paymentMethod = pgEnum('payment_method', ['paypal', 'binance', 'pago_movil', 'contact']);
 export const contactChannel = pgEnum('contact_channel', [
   'email',
@@ -399,6 +400,27 @@ export interface IntentItemJson {
   sku?: string;
   image?: string;
 }
+
+export const orderMessages = pgTable(
+  'order_messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    sender: messageSender('sender').notNull(),
+    body: text('body').notNull().default(''),
+    attachmentKey: varchar('attachment_key', { length: 160 }),
+    createdAt: moment('created_at').notNull().defaultNow(),
+    readAt: moment('read_at'),
+  },
+  (table) => [
+    index('order_messages_order_idx').on(table.orderId, table.createdAt),
+    index('order_messages_unread_idx')
+      .on(table.sender)
+      .where(sql`${table.readAt} is null`),
+  ],
+);
 
 export const checkoutIntents = pgTable(
   'checkout_intents',

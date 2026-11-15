@@ -15,6 +15,7 @@ import { UserRole } from '../../../common/auth/roles.js';
 import type { AuthenticatedUser } from '../../../common/auth/roles.js';
 import { PageQueryDto } from '../../../common/presentation/page-query.dto.js';
 import { CheckoutService } from '../application/checkout.service.js';
+import { OrderChatService } from '../application/order-chat.service.js';
 import { OrdersAdminService } from '../application/orders-admin.service.js';
 import { AdminOrderBodyDto } from './orders.dto.js';
 
@@ -22,12 +23,20 @@ import { AdminOrderBodyDto } from './orders.dto.js';
 @ApiBearerAuth()
 @Controller('orders')
 export class MyOrdersController {
-  constructor(private readonly checkout: CheckoutService) {}
+  constructor(
+    private readonly checkout: CheckoutService,
+    private readonly chat: OrderChatService,
+  ) {}
 
   /** Orders placed while signed in. */
   @Get('mine')
   public mine(@CurrentUser() user: AuthenticatedUser) {
     return this.checkout.listMine(user.id);
+  }
+
+  @Get('mine/unread-messages')
+  public unreadMessages(@CurrentUser() user: AuthenticatedUser) {
+    return this.chat.unreadForCustomer(user);
   }
 }
 

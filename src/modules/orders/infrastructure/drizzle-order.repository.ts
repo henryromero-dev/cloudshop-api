@@ -94,6 +94,7 @@ export class DrizzleOrderRepository extends OrderRepository {
         status: orders.status,
         total: orders.total,
         createdAt: orders.createdAt,
+        userId: orders.userId,
         shipping: orders.shipping,
         firstName: customers.firstName,
         lastName: customers.lastName,
@@ -116,6 +117,7 @@ export class DrizzleOrderRepository extends OrderRepository {
       status: row.status,
       total: row.total,
       createdAt: row.createdAt,
+      hasAccount: row.userId !== null,
     }));
     return { items, total, page: request.page, pageSize: request.pageSize };
   }

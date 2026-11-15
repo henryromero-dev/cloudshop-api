@@ -99,6 +99,13 @@
       "when": 1794764097299,
       "tag": "0013_pago_movil",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794766432177,
+      "tag": "0014_order_chat",
+      "breakpoints": true
     }
   ]
 }

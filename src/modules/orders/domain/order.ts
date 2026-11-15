@@ -116,6 +116,8 @@ export interface OrderSummary {
   status: OrderStatus;
   total: number;
   createdAt: Date;
+  /** Placed while signed in: only those have a chat. */
+  hasAccount: boolean;
 }
 
 export interface NewOrder extends OrderTotals {

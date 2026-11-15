@@ -7,6 +7,8 @@ import { CustomersModule } from '../customers/customers.module.js';
 import { MailModule } from '../mail/mail.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { CheckoutService } from './application/checkout.service.js';
+import { OrderChatNotificationsService } from './application/order-chat-notifications.service.js';
+import { OrderChatService } from './application/order-chat.service.js';
 import { OrderDocumentsService } from './application/order-documents.service.js';
 import { OrderNotificationsService } from './application/order-notifications.service.js';
 import { OrderPlacementService } from './application/order-placement.service.js';
@@ -20,12 +22,14 @@ import {
 } from './domain/checkout.js';
 import { CheckoutIntentRepository } from './domain/checkout-intent.repository.js';
 import { OrderRepository } from './domain/order.js';
+import { OrderMessageRepository } from './domain/order-message.js';
 import { STOREFRONT_BASE_URL } from './domain/order-notification.js';
 import { OrderDocumentRenderer } from './domain/order-document.js';
 import { BinancePayGateway } from './domain/binance-pay-gateway.js';
 import { ExchangeRateGateway } from './domain/exchange-rate.js';
 import { PaymentGateway } from './domain/payment-gateway.js';
 import { DrizzleCheckoutIntentRepository } from './infrastructure/drizzle-checkout-intent.repository.js';
+import { DrizzleOrderMessageRepository } from './infrastructure/drizzle-order-message.repository.js';
 import { DrizzleOrderRepository } from './infrastructure/drizzle-order.repository.js';
 import { BcvExchangeRateGateway } from './infrastructure/bcv-exchange-rate-gateway.js';
 import { BinancePayHttpGateway } from './infrastructure/binance-pay-http-gateway.js';
@@ -33,13 +37,25 @@ import { PaypalPaymentGateway } from './infrastructure/paypal-payment-gateway.js
 import { PdfkitOrderDocumentRenderer } from './infrastructure/pdfkit-order-document.renderer.js';
 import { CheckoutController } from './presentation/checkout.controller.js';
 import {
+  AdminMessagesController,
+  AdminOrderChatController,
+  OrderChatController,
+} from './presentation/order-chat.controller.js';
+import {
   AdminOrdersController,
   MyOrdersController,
 } from './presentation/orders.controller.js';
 
 @Module({
   imports: [CatalogModule, CustomersModule, MediaModule, MailModule, SettingsModule],
-  controllers: [CheckoutController, MyOrdersController, AdminOrdersController],
+  controllers: [
+    CheckoutController,
+    MyOrdersController,
+    AdminOrdersController,
+    OrderChatController,
+    AdminOrderChatController,
+    AdminMessagesController,
+  ],
   providers: [
     QuoteService,
     OrderPlacementService,
@@ -47,8 +63,11 @@ import {
     OrderNotificationsService,
     CheckoutService,
     PagoMovilService,
+    OrderChatService,
+    OrderChatNotificationsService,
     OrdersAdminService,
     { provide: OrderRepository, useClass: DrizzleOrderRepository },
+    { provide: OrderMessageRepository, useClass: DrizzleOrderMessageRepository },
     {
       provide: CheckoutIntentRepository,
       useClass: DrizzleCheckoutIntentRepository,

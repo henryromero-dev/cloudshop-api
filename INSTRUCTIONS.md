@@ -148,6 +148,16 @@ Fourth way to pay (Venezuela), and the only one with no provider: the customer s
 - **Order data**: the bank reference is the order's `transactionId`, stored as `<bank code>-<reference>` (unique: the same reference on two banks is fine, a reused one is the generic `409 duplicate_value` from the database constraint). The bolívar amount, the rate and the payer's bank and phone are in `payment.pagoMovil` (`payment_pago_movil` jsonb). Someone holding only a guest order's link does not see the payer's phone.
 - **Confirming**: the owner gets the usual new-order email, flagged "payment pending" with the reference and amount to look up. Once the money is in the account an admin moves the order to `paid` in the back office; like "contact to pay", stock is only taken then (`reserveStock: false`). There is no automatic check against the bank.
 
+## Order chat
+
+A conversation between a signed-in customer and the store about one order, inside the `orders` module (`OrderChatService`, port `OrderMessageRepository`, table `order_messages`).
+
+- **Who and when**: only orders placed while signed in have one (`orders.user_id` set). For a guest order the store's routes answer `422 chat_unavailable`, and reading it as a customer is a plain `404`. It is writable while the order is `pending`, `paid` or `shipped` and read-only once `delivered` or `cancelled` (`422 chat_closed`). The rule is `chatAvailability` in `orders/domain/order-message.ts`.
+- **Customer routes** (a token is required; someone else's order is `404`): `GET /orders/:orderId/messages` (`{ open, messages }`, the whole thread, oldest first), `POST` on the same path (multipart: text field `body` up to 2000 characters, optional file `image`; 20 per minute), `POST .../read`, `GET .../:messageId/image`, and `GET /orders/mine/unread-messages` (replies not read yet, per order). **Admin routes**: the same four under `/admin/orders/:orderId/messages`, plus `GET /admin/messages/inbox` (conversations, most recently active first, with their unread count) and `GET /admin/messages/unread` (`{ threads }`). The back office orders list (`GET /admin/orders`) also tells, per order, `hasAccount` (it has a chat) and `unreadMessages` (customer messages waiting), added by `OrdersAdminService.listPage`. The front end polls these; there is no push.
+- **Messages**: `sender` is `customer`, `admin` or `system`. A `system` message is written by `OrdersAdminService.update` when the status changes (`tryPostStatusChange`) and its `body` is the new status, which the front end translates; it never fails the update. `read_at` is when the *other* side read it, and it drives the unread counters and the "seen" tick. Messages are never edited or deleted.
+- **Pictures are private.** They are normalized by `ImageProcessor` (a real image, EXIF stripped, max 1600 px, WebP), stored through `FileStorage` as `chat/<order id>/<uuid>.webp`, and only read back by the order's owner or an admin with `Cache-Control: private, no-store`. Never serve them from `media`, whose images are public. The key is never in a response, only `hasAttachment`. A picture whose message could not be saved is removed again.
+- **Emails** (`OrderChatNotificationsService`, same rules as the new-order notice: no provider or no address means nothing is sent, and a failure is only logged): the owner is told when the customer writes and the customer when the store replies, at most one per side every 10 minutes per conversation (`shouldNotify`). System notes never send mail.
+
 ## Binance Pay
 
 Third way to pay, next to PayPal and "contact to pay". Port `BinancePayGateway` (`orders/domain`), adapter `BinancePayHttpGateway` (merchant API v2 over `fetch`, every request signed with HMAC-SHA512 over `timestamp
@@ -187,7 +197,7 @@ Tests use `FakeBinancePayGateway` (`test/support/test-app.ts`); the HTTP adapter
 | Reference | `GET /reference-data/{colors,sizes,genders}` |
 | Storefront catalog | `GET /categories`, `/categories/featured`, `/categories/:id`; `GET /products` (shop search: `productName,categoryId,colorId,sizeId,genderCode,orderBy,page,pageSize`), `/products/featured`, `/products/new`, `/products/:id` (published only) |
 | Checkout | `GET /checkout/config`, `POST /checkout/quote`, `POST /checkout/orders` (contact to pay), `POST /checkout/pago-movil/orders`, `POST /checkout/paypal/orders`, `POST /checkout/paypal/orders/:providerOrderId/capture`, `GET /checkout/orders/:id` |
-| Account | `GET/PUT /profile`, `GET /orders/mine` |
+| Account | `GET/PUT /profile`, `GET /orders/mine`, `GET /orders/mine/unread-messages`, `/orders/:orderId/messages` (order chat) |
 | Back office | `/admin/{categories,products,customers,orders}` (list, get, create, `PUT` update, delete), `GET /admin/customers/all`, `GET /admin/variants/options`, `GET /admin/dashboard` |
 | Ops | `GET /health` (liveness + DB) |
 

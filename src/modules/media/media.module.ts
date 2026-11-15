@@ -35,6 +35,6 @@ const BYTES_PER_MB = 1024 * 1024;
     { provide: ImageProcessor, useClass: SharpImageProcessor },
     { provide: MediaUsage, useClass: DrizzleMediaUsage },
   ],
-  exports: [MediaService, FileStorage],
+  exports: [MediaService, FileStorage, ImageProcessor, MulterModule],
 })
 export class MediaModule {}
