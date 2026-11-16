@@ -11,7 +11,6 @@ const order = {
 const build = (overrides: Partial<Parameters<typeof buildChatNotification>[0]> = {}) =>
   buildChatNotification({
     order,
-    from: 'customer',
     body: 'Hola, ¿cuándo llega?',
     hasAttachment: false,
     storeName: 'Baddies',
@@ -20,18 +19,8 @@ const build = (overrides: Partial<Parameters<typeof buildChatNotification>[0]> =
   });
 
 describe('buildChatNotification', () => {
-  it('tells the owner who wrote, what, and links to the order in the back office', () => {
-    const email = build();
-
-    expect(email.subject).toBe('New message on order BD-1001');
-    expect(email.text).toContain('Bea Buyer wrote on order BD-1001');
-    expect(email.text).toContain('Hola, ¿cuándo llega?');
-    expect(email.text).toContain('Reply in the back office: https://shop.test/backoffice/order/o-1');
-    expect(email.html).toContain('href="https://shop.test/backoffice/order/o-1"');
-  });
-
   it("tells the customer the store replied, and links to their order", () => {
-    const email = build({ from: 'admin', body: 'Sale mañana' });
+    const email = build({ body: 'Sale mañana' });
 
     expect(email.subject).toBe('Baddies: new reply on your order BD-1001');
     expect(email.text).toContain('Baddies replied on your order BD-1001');
@@ -59,9 +48,9 @@ describe('buildChatNotification', () => {
     expect(email.html).toContain('&lt;script&gt;');
   });
 
-  it('copes with an order that has no shipping details', () => {
+  it('does not need the shipping details of the order, which a reply never shows', () => {
     const email = build({ order: { ...order, shipping: null } as unknown as Order });
 
-    expect(email.text).toContain('The customer wrote on order BD-1001');
+    expect(email.text).toContain('Baddies replied on your order BD-1001');
   });
 });

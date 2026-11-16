@@ -30,6 +30,8 @@ export interface Product extends Audit {
   featured: boolean;
   isNew: boolean;
   mainImage: string;
+  ratingAverage: number;
+  ratingCount: number;
   categoryIds: string[];
   variants: Variant[];
 }
@@ -128,6 +130,8 @@ export abstract class ProductRepository {
   public abstract create(input: ProductInput, actor: string): Promise<Product>;
   public abstract update(id: string, input: ProductInput, actor: string): Promise<Product | null>;
   public abstract delete(id: string, actor: string): Promise<boolean>;
+  /** Records the rating shown on the product, as worked out from its reviews. */
+  public abstract updateRating(id: string, average: number, count: number): Promise<void>;
   /** Puts units back (cancelled orders). Works on retired variants too: the units existed. */
   public abstract incrementStock(lines: StockLine[]): Promise<void>;
   /**

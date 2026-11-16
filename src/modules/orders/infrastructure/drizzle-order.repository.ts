@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { count, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
 import { Page, PageRequest, offsetOf } from '../../../common/domain/page.js';
 import { Database, Executor } from '../../../database/database.service.js';
-import { customers, orderItems, orders } from '../../../database/schema.js';
+import { customers, orderItems, orders, variants } from '../../../database/schema.js';
 import {
   NewOrder,
   NewOrderItem,
@@ -18,12 +18,12 @@ const loadWithItems = (executor: Executor) => ({
   one: (id: string) =>
     executor.query.orders.findFirst({
       where: eq(orders.id, id),
-      with: { items: true },
+      with: { items: { with: { variant: { columns: { productId: true } } } } },
     }),
   byUser: (userId: string) =>
     executor.query.orders.findMany({
       where: eq(orders.userId, userId),
-      with: { items: true },
+      with: { items: { with: { variant: { columns: { productId: true } } } } },
       orderBy: desc(orders.createdAt),
     }),
 });
@@ -41,6 +41,7 @@ const toDomain = (row: OrderAggregate): Order => ({
   items: row.items.map((item) => ({
     id: item.id,
     variantId: item.variantId,
+    productId: item.variant?.productId ?? null,
     name: item.name,
     sku: item.sku,
     image: item.image,
@@ -77,7 +78,18 @@ const toDomain = (row: OrderAggregate): Order => ({
 });
 
 const itemRows = (orderId: string, items: NewOrderItem[]) =>
-  items.map((item) => ({ orderId, ...item }));
+  items.map((item) => ({
+    orderId,
+    variantId: item.variantId,
+    name: item.name,
+    sku: item.sku,
+    image: item.image,
+    quantity: item.quantity,
+    price: item.price,
+    discount: item.discount,
+    tax: item.tax,
+    total: item.total,
+  }));
 
 @Injectable()
 export class DrizzleOrderRepository extends OrderRepository {
@@ -205,6 +217,27 @@ export class DrizzleOrderRepository extends OrderRepository {
       return true;
     });
     return found ? this.findById(id) : null;
+  }
+
+  public async listDeliveredWith(userId: string, productId: string): Promise<Order[]> {
+    const rows = await this.database.client
+      .selectDistinct({ id: orders.id, createdAt: orders.createdAt })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .innerJoin(variants, eq(variants.id, orderItems.variantId))
+      .where(and(eq(orders.userId, userId), eq(orders.status, 'delivered'), eq(variants.productId, productId)))
+      .orderBy(asc(orders.createdAt));
+    const found = await Promise.all(rows.map((row) => this.findById(row.id)));
+    return found.filter((order): order is Order => order !== null);
+  }
+
+  public async markDelivered(id: string, actor: string): Promise<boolean> {
+    const rows = await this.database.client
+      .update(orders)
+      .set({ status: 'delivered', updatedBy: actor, updatedAt: new Date() })
+      .where(and(eq(orders.id, id), eq(orders.status, 'shipped')))
+      .returning({ id: orders.id });
+    return rows.length > 0;
   }
 
   public async findInvoiceKey(id: string): Promise<string | null> {

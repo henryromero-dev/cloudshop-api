@@ -8,9 +8,11 @@ import { MailModule } from '../mail/mail.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { CheckoutService } from './application/checkout.service.js';
 import { OrderChatNotificationsService } from './application/order-chat-notifications.service.js';
+import { OrderUnreadDigestService } from './application/order-unread-digest.service.js';
 import { OrderChatService } from './application/order-chat.service.js';
 import { OrderDocumentsService } from './application/order-documents.service.js';
 import { OrderNotificationsService } from './application/order-notifications.service.js';
+import { OrderReceiptService } from './application/order-receipt.service.js';
 import { OrderPlacementService } from './application/order-placement.service.js';
 import { OrdersAdminService } from './application/orders-admin.service.js';
 import { PagoMovilService } from './application/pago-movil.service.js';
@@ -64,7 +66,9 @@ import {
     CheckoutService,
     PagoMovilService,
     OrderChatService,
+    OrderReceiptService,
     OrderChatNotificationsService,
+    OrderUnreadDigestService,
     OrdersAdminService,
     { provide: OrderRepository, useClass: DrizzleOrderRepository },
     { provide: OrderMessageRepository, useClass: DrizzleOrderMessageRepository },

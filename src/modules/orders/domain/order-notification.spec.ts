@@ -9,7 +9,7 @@ const order = (overrides: Partial<Order> = {}): Order => ({
   userId: null,
   status: 'paid',
   items: [
-    { id: 'i-1', variantId: 'v-1', name: 'Classic Crew Tee', sku: 'P01-BLK-S', image: '', quantity: 2, price: 44, discount: 0, tax: 0, total: 88 },
+    { id: 'i-1', variantId: 'v-1', productId: null, name: 'Classic Crew Tee', sku: 'P01-BLK-S', image: '', quantity: 2, price: 44, discount: 0, tax: 0, total: 88 },
   ],
   subtotal: 88,
   discount: 0,
@@ -57,7 +57,7 @@ describe('buildOrderNotification', () => {
         cost: 0,
         details: { email: 'x@example.com', firstName: '<script>alert(1)</script>', lastName: 'A&B', phone: '1', address: '"><img src=x onerror=1>', city: 'C', state: 'Zulia', zip: '1', country: 'VE' },
       },
-      items: [{ id: 'i-1', variantId: null, name: '<b>Tee</b>', sku: 'S"1', image: '', quantity: 1, price: 10, discount: 0, tax: 0, total: 10 }],
+      items: [{ id: 'i-1', variantId: null, productId: null, name: '<b>Tee</b>', sku: 'S"1', image: '', quantity: 1, price: 10, discount: 0, tax: 0, total: 10 }],
     });
     const { html } = build(hostile);
 

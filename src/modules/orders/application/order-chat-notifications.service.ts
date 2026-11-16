@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Mailer } from '../../mail/domain/mailer.js';
-import { SettingsService } from '../../settings/application/settings.service.js';
 import { Order } from '../domain/order.js';
 import { buildChatNotification } from '../domain/order-chat-notification.js';
 import { STORE_NAME } from '../domain/order-document.js';
@@ -13,7 +12,6 @@ export class OrderChatNotificationsService {
 
   constructor(
     private readonly mailer: Mailer,
-    private readonly settings: SettingsService,
     @Inject(STOREFRONT_BASE_URL) private readonly baseUrl: string,
   ) {}
 
@@ -23,21 +21,17 @@ export class OrderChatNotificationsService {
    */
   public async tryNotify(order: Order, message: OrderMessage, previousAt: Date | null): Promise<void> {
     try {
-      if (message.sender === MessageSender.System || !this.mailer.enabled || !shouldNotify(previousAt, message.createdAt)) {
+      if (message.sender !== MessageSender.Admin || !this.mailer.enabled || !shouldNotify(previousAt, message.createdAt)) {
         return;
       }
-      const to =
-        message.sender === MessageSender.Customer
-          ? await this.settings.orderNotificationEmails()
-          : [order.shipping?.details.email].filter((email): email is string => !!email);
-      if (!to.length) {
+      const to = order.shipping?.details.email;
+      if (!to) {
         return;
       }
       await this.mailer.send({
-        to,
+        to: [to],
         ...buildChatNotification({
           order,
-          from: message.sender,
           body: message.body,
           hasAttachment: message.attachmentKey !== null,
           storeName: STORE_NAME,

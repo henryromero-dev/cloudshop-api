@@ -107,6 +107,16 @@ export class SettingsService {
     return this.pagoMovilAccount();
   }
 
+  public async messagesDigestSentAt(): Promise<Date | null> {
+    const value = (await this.settings.findAll()).get(SettingKey.MessagesDigestSentAt);
+    const sentAt = new Date(value ?? '');
+    return value && !Number.isNaN(sentAt.getTime()) ? sentAt : null;
+  }
+
+  public async saveMessagesDigestSentAt(sentAt: Date, actor: string): Promise<void> {
+    await this.settings.upsert(SettingKey.MessagesDigestSentAt, sentAt.toISOString(), actor);
+  }
+
   public async storedRate(): Promise<StoredRate | null> {
     const stored = await this.settings.findAll();
     const rate = Number(stored.get(SettingKey.PagoMovilRate));

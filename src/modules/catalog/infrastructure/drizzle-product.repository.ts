@@ -84,6 +84,8 @@ const productToDomain = (row: ProductAggregate): Product => ({
   featured: row.featured,
   isNew: row.isNew,
   mainImage: row.mainImage,
+  ratingAverage: row.ratingAverage,
+  ratingCount: row.ratingCount,
   categoryIds: row.categoryLinks.map((link) => link.categoryId),
   variants: row.variants.map(variantToDomain),
   createdAt: row.createdAt,
@@ -270,6 +272,13 @@ export class DrizzleProductRepository extends ProductRepository {
       return true;
     });
     return updated ? this.findById(id) : null;
+  }
+
+  public async updateRating(id: string, average: number, count: number): Promise<void> {
+    await this.database.client
+      .update(products)
+      .set({ ratingAverage: average, ratingCount: count })
+      .where(eq(products.id, id));
   }
 
   /**

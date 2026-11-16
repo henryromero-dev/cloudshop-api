@@ -57,6 +57,9 @@ class InMemoryMessages extends OrderMessageRepository {
   public async unreadThreads() {
     return 3;
   }
+  public async unreadOverview() {
+    return { threads: [], totalThreads: 0, totalMessages: 0 };
+  }
 }
 
 class InMemoryStorage extends FileStorage {

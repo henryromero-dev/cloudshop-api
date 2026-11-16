@@ -1,5 +1,4 @@
 import { Order } from './order.js';
-import { MessageSender } from './order-message.js';
 import { OrderNotification, escapeHtml } from './order-notification.js';
 
 const EXCERPT_LENGTH = 300;
@@ -10,32 +9,23 @@ const excerptOf = (body: string): string => {
 };
 
 /**
- * The email that tells one side of an order's conversation that the other side wrote: the owner when the customer
- * writes, the customer when the store replies. Pure: the same message always gives the same email.
+ * The email that tells the customer the store replied on their order. The owner is not told message by message: see
+ * `buildUnreadDigest`. Pure: the same reply always gives the same email.
  */
 export function buildChatNotification(context: {
   order: Order;
-  from: typeof MessageSender.Customer | typeof MessageSender.Admin;
   body: string;
   hasAttachment: boolean;
   storeName: string;
   baseUrl: string;
 }): OrderNotification {
-  const { order, from, storeName } = context;
+  const { order, storeName } = context;
   const base = context.baseUrl.replace(/\/$/, '');
-  const toOwner = from === MessageSender.Customer;
-  const link = toOwner ? `${base}/backoffice/order/${order.id}` : `${base}/orders/${order.id}`;
-  const customer = order.shipping
-    ? `${order.shipping.details.firstName} ${order.shipping.details.lastName}`.trim()
-    : 'The customer';
+  const link = `${base}/orders/${order.id}`;
 
-  const subject = toOwner
-    ? `New message on order ${order.number}`
-    : `${storeName}: new reply on your order ${order.number}`;
-  const heading = toOwner
-    ? `${customer} wrote on order ${order.number}`
-    : `${storeName} replied on your order ${order.number}`;
-  const action = toOwner ? 'Reply in the back office' : 'Open your order';
+  const subject = `${storeName}: new reply on your order ${order.number}`;
+  const heading = `${storeName} replied on your order ${order.number}`;
+  const action = 'Open your order';
   const excerpt = excerptOf(context.body);
   const attachment = context.hasAttachment ? 'A picture is attached.' : '';
 

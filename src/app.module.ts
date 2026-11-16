@@ -18,6 +18,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
+import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { ReferenceDataModule } from './modules/reference-data/reference-data.module.js';
 
 @Module({
@@ -38,6 +39,7 @@ import { ReferenceDataModule } from './modules/reference-data/reference-data.mod
     ContentModule,
     MagazineModule,
     SettingsModule,
+    ReviewsModule,
     CustomersModule,
     OrdersModule,
     ProfileModule,

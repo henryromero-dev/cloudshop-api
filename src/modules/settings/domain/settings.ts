@@ -55,6 +55,7 @@ export const SettingKey = {
   Maintenance: 'site.maintenance',
   PagoMovilRate: 'pagomovil.rate',
   PagoMovilRateAt: 'pagomovil.rate_at',
+  MessagesDigestSentAt: 'messages.digest_sent_at',
 } as const;
 export type SettingKey =
   | (typeof SettingKey)[keyof typeof SettingKey]

@@ -11,6 +11,7 @@ import {
   OrderMessage,
   OrderMessageRepository,
   UnreadByOrder,
+  UnreadOverview,
 } from '../domain/order-message.js';
 
 const toDomain = (row: typeof orderMessages.$inferSelect): OrderMessage => ({
@@ -109,6 +110,41 @@ export class DrizzleOrderMessageRepository extends OrderMessageRepository {
         ),
       )
       .groupBy(orderMessages.orderId);
+  }
+
+  public async unreadOverview(limit: number): Promise<UnreadOverview> {
+    const db = this.database.client;
+    const unread = and(eq(orderMessages.sender, MessageSender.Customer), isNull(orderMessages.readAt));
+    const [totals] = await db.select({ threads: countDistinct(orderMessages.orderId), messages: count() }).from(orderMessages).where(unread);
+    const rows = await db
+      .select({ orderId: orderMessages.orderId, unread: count(), lastAt: max(orderMessages.createdAt) })
+      .from(orderMessages)
+      .where(unread)
+      .groupBy(orderMessages.orderId)
+      .orderBy(desc(max(orderMessages.createdAt)))
+      .limit(limit);
+    if (!rows.length) {
+      return { threads: [], totalThreads: totals.threads, totalMessages: totals.messages };
+    }
+    const orderRows = await db
+      .select({ id: orders.id, number: orders.number, shipping: orders.shipping, firstName: customers.firstName, lastName: customers.lastName })
+      .from(orders)
+      .leftJoin(customers, eq(customers.id, orders.customerId))
+      .where(inArray(orders.id, rows.map((row) => row.orderId)));
+    const orderById = new Map(orderRows.map((row) => [row.id, row]));
+    const threads = rows.flatMap((row) => {
+      const order = orderById.get(row.orderId);
+      if (!order || !row.lastAt) {
+        return [];
+      }
+      const customerName = order.firstName
+        ? `${order.firstName} ${order.lastName}`
+        : order.shipping
+          ? `${order.shipping.firstName} ${order.shipping.lastName}`
+          : '';
+      return [{ orderId: row.orderId, orderNumber: order.number, customerName, unread: row.unread, lastAt: row.lastAt }];
+    });
+    return { threads, totalThreads: totals.threads, totalMessages: totals.messages };
   }
 
   public async unreadThreads(): Promise<number> {

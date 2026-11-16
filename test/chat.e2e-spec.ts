@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { OrderUnreadDigestService } from '../src/modules/orders/application/order-unread-digest.service.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TestContext, createTestApp, shipping, uniqueName } from './support/test-app.js';
 
@@ -226,28 +227,45 @@ describe('Order chat', () => {
   });
 
   describe('emails', () => {
-    it('tell the owner about the customer, and the customer about the store, without one email per line', async () => {
+    it('tell the customer about the store, without one email per line, and do not tell the owner line by line', async () => {
       const chatOrder = await placeOrder(owner);
       ctx.mailer.reset();
       ctx.mailer.enabled = true;
       await asAdmin(ctx.http().put('/api/admin/settings')).send({ orderNotificationEmail: 'owner@example.com' }).expect(200);
 
       await customerSays('Primera pregunta', chatOrder.id).expect(201);
-      await vi.waitFor(() => expect(ctx.mailer.sent).toHaveLength(1));
-      expect(ctx.mailer.sent[0].to).toEqual(['owner@example.com']);
-      expect(ctx.mailer.sent[0].subject).toContain('New message on order');
-      expect(ctx.mailer.sent[0].text).toContain('Primera pregunta');
-      expect(ctx.mailer.sent[0].text).toContain(`/backoffice/order/${chatOrder.id}`);
-
       await customerSays('Segunda, enseguida', chatOrder.id).expect(201);
       await new Promise((resolve) => setTimeout(resolve, 150));
-      expect(ctx.mailer.sent).toHaveLength(1);
+      expect(ctx.mailer.sent).toHaveLength(0);
 
       await adminSays('Te respondo', chatOrder.id).expect(201);
-      await vi.waitFor(() => expect(ctx.mailer.sent).toHaveLength(2));
-      expect(ctx.mailer.sent[1].to).toEqual([shipping.email]);
-      expect(ctx.mailer.sent[1].subject).toContain('new reply on your order');
-      expect(ctx.mailer.sent[1].text).toContain(`/orders/${chatOrder.id}`);
+      await vi.waitFor(() => expect(ctx.mailer.sent).toHaveLength(1));
+      expect(ctx.mailer.sent[0].to).toEqual([shipping.email]);
+      expect(ctx.mailer.sent[0].subject).toContain('new reply on your order');
+      expect(ctx.mailer.sent[0].text).toContain(`/orders/${chatOrder.id}`);
+    });
+
+    it('tell the owner, in one email every few hours, that messages are waiting', async () => {
+      const waitingOrder = await placeOrder(owner);
+      await customerSays('Sigo esperando', waitingOrder.id).expect(201);
+      ctx.mailer.reset();
+      ctx.mailer.enabled = true;
+      await asAdmin(ctx.http().put('/api/admin/settings')).send({ orderNotificationEmail: 'owner@example.com, partner@example.com' }).expect(200);
+      const digest = ctx.app.get(OrderUnreadDigestService);
+      const start = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+
+      expect(await digest.tryNotify(start)).toBe(true);
+
+      expect(ctx.mailer.sent).toHaveLength(1);
+      expect(ctx.mailer.sent[0].to).toEqual(['owner@example.com', 'partner@example.com']);
+      expect(ctx.mailer.sent[0].subject).toMatch(/unread messages? waiting/);
+      expect(ctx.mailer.sent[0].text).toContain(`/backoffice/order/${waitingOrder.id}#chat`);
+      expect(await digest.tryNotify(new Date(start.getTime() + 3 * 60 * 60 * 1000))).toBe(false);
+      expect(await digest.tryNotify(new Date(start.getTime() + 4 * 60 * 60 * 1000))).toBe(true);
+      expect(ctx.mailer.sent).toHaveLength(2);
+
+      await asAdmin(ctx.http().post(`/api/admin/orders/${waitingOrder.id}/messages/read`)).expect(200);
+      await asAdmin(ctx.http().get('/api/admin/messages/unread')).expect(200);
     });
 
     it('never get in the way of a message when the provider fails', async () => {

@@ -11,6 +11,7 @@ import {
   pgSequence,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -202,6 +203,10 @@ export const products = pgTable(
     featured: boolean('featured').notNull().default(false),
     isNew: boolean('is_new').notNull().default(false),
     mainImage: text('main_image').notNull().default(''),
+    ratingAverage: numeric('rating_average', { precision: 3, scale: 2, mode: 'number' })
+      .notNull()
+      .default(0),
+    ratingCount: integer('rating_count').notNull().default(0),
     ...audit,
     ...softDelete,
   },
@@ -401,6 +406,46 @@ export interface IntentItemJson {
   image?: string;
 }
 
+export interface ReviewVariantJson {
+  color: string | null;
+  colorHex: string | null;
+  size: string | null;
+}
+
+export const productReviews = pgTable(
+  'product_reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The purchase the review is about: buying the product again allows another review. */
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    authorName: varchar('author_name', { length: 80 }).notNull(),
+    /** The color and size of what was bought, copied when the review is written. */
+    variants: jsonb('variants').$type<ReviewVariantJson[]>().notNull().default([]),
+    rating: smallint('rating').notNull(),
+    title: varchar('title', { length: 120 }).notNull().default(''),
+    comment: text('comment').notNull().default(''),
+    reply: text('reply'),
+    repliedAt: moment('replied_at'),
+    hiddenAt: moment('hidden_at'),
+    hiddenBy: varchar('hidden_by', { length: 64 }),
+    ...audit,
+  },
+  (table) => [
+    uniqueIndex('product_reviews_order_product_uq').on(table.orderId, table.productId),
+    index('product_reviews_user_product_idx').on(table.userId, table.productId),
+    index('product_reviews_product_idx').on(table.productId, table.createdAt),
+    check('product_reviews_rating_range', sql`${table.rating} between 1 and 5`),
+  ],
+);
+
 export const orderMessages = pgTable(
   'order_messages',
   {
@@ -545,4 +590,5 @@ export const orderRelations = relations(orders, ({ one, many }) => ({
 
 export const orderItemRelations = relations(orderItems, ({ one }) => ({
   order: one(orders, { fields: [orderItems.orderId], references: [orders.id] }),
+  variant: one(variants, { fields: [orderItems.variantId], references: [variants.id] }),
 }));

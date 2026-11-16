@@ -12,6 +12,7 @@ const order = (overrides: Partial<Order> = {}): Order => ({
     {
       id: 'i-1',
       variantId: 'v-1',
+      productId: null,
       name: 'Classic Crew Tee',
       sku: 'P01-BLK-S',
       image: '',

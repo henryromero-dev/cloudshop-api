@@ -62,6 +62,34 @@ export interface InboxThread {
   unread: number;
 }
 
+/** How often the owner is told that customer messages are waiting. */
+export const UNREAD_DIGEST_INTERVAL_MS = 4 * 60 * 60 * 1000;
+/** How often the store looks at whether that time has come. */
+export const UNREAD_DIGEST_CHECK_MS = 10 * 60 * 1000;
+/** The conversations an email lists; the rest are counted. */
+export const UNREAD_DIGEST_MAX_THREADS = 10;
+
+/** A conversation with customer messages the store has not read. */
+export interface UnreadThread {
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  unread: number;
+  lastAt: Date;
+}
+
+/** What waits for the store: the most recent conversations, and how many there are in all. */
+export interface UnreadOverview {
+  threads: UnreadThread[];
+  totalThreads: number;
+  totalMessages: number;
+}
+
+/** The digest is due when none was ever sent, or the last one is at least the interval old. */
+export function digestIsDue(lastSentAt: Date | null, now: Date): boolean {
+  return lastSentAt === null || now.getTime() - lastSentAt.getTime() >= UNREAD_DIGEST_INTERVAL_MS;
+}
+
 export interface UnreadByOrder {
   orderId: string;
   count: number;
@@ -81,6 +109,8 @@ export abstract class OrderMessageRepository {
   public abstract unreadForOrders(orderIds: string[]): Promise<UnreadByOrder[]>;
   /** Conversations with at least one written message (not only system notes), most recently active first. */
   public abstract inbox(request: PageRequest): Promise<Page<InboxThread>>;
+  /** The conversations with unread customer messages, newest first, up to `limit`, with the totals of all of them. */
+  public abstract unreadOverview(limit: number): Promise<UnreadOverview>;
   /** How many conversations have messages from the customer that the store has not read. */
   public abstract unreadThreads(): Promise<number>;
 }

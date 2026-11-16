@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MailDeliveryError } from '../../../common/errors/domain.errors.js';
 import { MailMessage, Mailer } from '../../mail/domain/mailer.js';
-import { SettingsService } from '../../settings/application/settings.service.js';
 import { Order } from '../domain/order.js';
 import { MessageSender, OrderMessage } from '../domain/order-message.js';
 import { OrderChatNotificationsService } from './order-chat-notifications.service.js';
@@ -16,8 +15,6 @@ class RecordingMailer extends Mailer {
     this.sent.push(message);
   }
 }
-
-const settingsWith = (email: string | null) => ({ orderNotificationEmails: async () => (email ? email.split(',') : []) }) as unknown as SettingsService;
 
 const order = {
   id: 'o-1',
@@ -37,18 +34,16 @@ const messageFrom = (sender: MessageSender): OrderMessage => ({
 
 describe('OrderChatNotificationsService', () => {
   let mailer: RecordingMailer;
-  const service = (owner: string | null = 'owner@example.com') =>
-    new OrderChatNotificationsService(mailer, settingsWith(owner), 'https://shop.test');
+  const service = () => new OrderChatNotificationsService(mailer, 'https://shop.test');
 
   beforeEach(() => {
     mailer = new RecordingMailer();
   });
 
-  it('emails the owner address from the settings when the customer writes', async () => {
+  it('does not email the owner message by message: the unread digest does that', async () => {
     await service().tryNotify(order, messageFrom(MessageSender.Customer), null);
 
-    expect(mailer.sent).toHaveLength(1);
-    expect(mailer.sent[0].to).toEqual(['owner@example.com']);
+    expect(mailer.sent).toHaveLength(0);
   });
 
   it('emails the customer, at the address of the order, when the store replies', async () => {
@@ -59,10 +54,10 @@ describe('OrderChatNotificationsService', () => {
   });
 
   it('stays quiet when the same side wrote a moment ago, and speaks again after a while', async () => {
-    await service().tryNotify(order, messageFrom(MessageSender.Customer), new Date('2026-11-15T11:58:00Z'));
+    await service().tryNotify(order, messageFrom(MessageSender.Admin), new Date('2026-11-15T11:58:00Z'));
     expect(mailer.sent).toHaveLength(0);
 
-    await service().tryNotify(order, messageFrom(MessageSender.Customer), new Date('2026-11-15T11:30:00Z'));
+    await service().tryNotify(order, messageFrom(MessageSender.Admin), new Date('2026-11-15T11:30:00Z'));
     expect(mailer.sent).toHaveLength(1);
   });
 
@@ -71,12 +66,11 @@ describe('OrderChatNotificationsService', () => {
     expect(mailer.sent).toHaveLength(0);
   });
 
-  it('does nothing without a provider, without an owner address, or without an address for the customer', async () => {
+  it('does nothing without a provider, or without an address for the customer', async () => {
     mailer.enabled = false;
-    await service().tryNotify(order, messageFrom(MessageSender.Customer), null);
+    await service().tryNotify(order, messageFrom(MessageSender.Admin), null);
 
     mailer.enabled = true;
-    await service(null).tryNotify(order, messageFrom(MessageSender.Customer), null);
     await service().tryNotify({ ...order, shipping: null } as unknown as Order, messageFrom(MessageSender.Admin), null);
 
     expect(mailer.sent).toHaveLength(0);
@@ -85,6 +79,6 @@ describe('OrderChatNotificationsService', () => {
   it('swallows a delivery failure so the message is never affected', async () => {
     mailer.failure = new MailDeliveryError('Brevo refused the email (401)');
 
-    await expect(service().tryNotify(order, messageFrom(MessageSender.Customer), null)).resolves.toBeUndefined();
+    await expect(service().tryNotify(order, messageFrom(MessageSender.Admin), null)).resolves.toBeUndefined();
   });
 });

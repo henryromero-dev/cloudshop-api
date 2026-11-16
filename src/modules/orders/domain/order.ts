@@ -51,6 +51,7 @@ export type ShippingDetails = CustomerDetails;
 export interface OrderItem {
   id: string;
   variantId: string | null;
+  productId: string | null;
   name: string;
   sku: string;
   image: string;
@@ -61,7 +62,7 @@ export interface OrderItem {
   total: number;
 }
 
-export type NewOrderItem = Omit<OrderItem, 'id'>;
+export type NewOrderItem = Omit<OrderItem, 'id' | 'productId'>;
 
 export interface OrderShipping {
   cost: number;
@@ -150,6 +151,9 @@ export abstract class OrderRepository {
     update: OrderUpdate,
     actor: string,
   ): Promise<Order | null>;
+  public abstract listDeliveredWith(userId: string, productId: string): Promise<Order[]>;
+  /** Moves a shipped order to delivered, and only if it is still shipped: `false` when it had changed meanwhile. */
+  public abstract markDelivered(id: string, actor: string): Promise<boolean>;
   public abstract findInvoiceKey(id: string): Promise<string | null>;
   public abstract saveInvoiceKey(id: string, key: string): Promise<void>;
 }
