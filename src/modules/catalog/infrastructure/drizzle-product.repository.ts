@@ -191,6 +191,10 @@ export class DrizzleProductRepository extends ProductRepository {
     return product ?? null;
   }
 
+  public async findByIds(ids: string[]): Promise<Product[]> {
+    return this.load(ids);
+  }
+
   public async findVariantOptions(query: string, limit: number): Promise<VariantOption[]> {
     const conditions: SQL[] = [aliveVariant, alive, eq(variants.active, true)];
     if (query.trim()) conditions.push(ilike(variants.name, contains(query)));

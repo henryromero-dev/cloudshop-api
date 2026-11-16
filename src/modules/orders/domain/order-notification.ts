@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../mail/domain/escape-html.js';
 import { Order, OrderPayment } from './order.js';
 import { buildOrderDocument, formatBolivares } from './order-document.js';
 
@@ -10,15 +11,7 @@ export interface OrderNotification {
   html: string;
 }
 
-/** Customer-controlled text ends up inside HTML, so every value is escaped before it is placed there. */
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
+export { escapeHtml };
 
 /** What the owner needs to act: how it was paid, or how to reach the customer to agree the payment. */
 function describePaymentForOwner(payment: OrderPayment | null): string {

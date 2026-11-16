@@ -59,4 +59,8 @@ export class DrizzleUserRepository extends UserRepository {
     const [row] = await this.database.client.insert(users).values(user).returning();
     return toDomain(row);
   }
+
+  public async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.database.client.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, id));
+  }
 }

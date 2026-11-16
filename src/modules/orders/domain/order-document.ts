@@ -1,7 +1,8 @@
+import { STORE_NAME } from '../../../common/domain/store.js';
 import { toCents } from '../../../common/domain/money.js';
 import { Order, OrderPayment } from './order.js';
 
-export const STORE_NAME = 'Baddies';
+export { STORE_NAME };
 
 /**
  * Everything the PDF shows, already formatted as text. Keeping layout-free text here makes the content testable

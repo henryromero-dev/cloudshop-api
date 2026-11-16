@@ -7,15 +7,19 @@ import type { AuthenticatedUser } from '../../../common/auth/roles.js';
 import { AuthService } from '../application/auth.service.js';
 import { CaptchaVerifier } from '../domain/captcha-verifier.js';
 import { TextCaptcha } from '../domain/text-captcha.js';
-import { LoginDto, RegisterDto } from './auth.dto.js';
+import { PasswordResetService } from '../application/password-reset.service.js';
+import { ChangePasswordDto, ForgotPasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from './auth.dto.js';
 
 const AUTH_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
+/** Stricter: this route lets someone with a stolen session guess the current password. */
+const PASSWORD_THROTTLE = { default: { limit: 5, ttl: 60_000 } };
 
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
+    private readonly passwordReset: PasswordResetService,
     private readonly captcha: CaptchaVerifier,
     private readonly textCaptcha: TextCaptcha,
   ) {}
@@ -24,7 +28,7 @@ export class AuthController {
   @Public()
   @Get('config')
   public config() {
-    return { captchaSiteKey: this.captcha.siteKey, textCaptcha: this.textCaptcha.enabled };
+    return { captchaSiteKey: this.captcha.siteKey, textCaptcha: this.textCaptcha.enabled, passwordReset: this.passwordReset.available };
   }
 
   @Public()
@@ -53,6 +57,35 @@ export class AuthController {
   @Post('login')
   public login(@Body() body: LoginDto) {
     return this.auth.login(body.username, body.password);
+  }
+
+  /**
+   * Asks for a code to choose a new password, sent to the email of the account. It always answers the same, whether
+   * the account exists or not.
+   */
+  @Public()
+  @Throttle(PASSWORD_THROTTLE)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Post('forgot-password')
+  public async forgotPassword(@Body() body: ForgotPasswordDto) {
+    await this.passwordReset.request(body.login);
+  }
+
+  /** Chooses the new password with the code that was sent. */
+  @Public()
+  @Throttle(PASSWORD_THROTTLE)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Post('reset-password')
+  public resetPassword(@Body() body: ResetPasswordDto) {
+    return this.passwordReset.reset(body.login, body.code, body.newPassword);
+  }
+
+  @ApiBearerAuth()
+  @Throttle(PASSWORD_THROTTLE)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Post('change-password')
+  public changePassword(@Body() body: ChangePasswordDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.auth.changePassword(user.id, body.currentPassword, body.newPassword);
   }
 
   @ApiBearerAuth()

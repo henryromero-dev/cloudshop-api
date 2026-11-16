@@ -125,22 +125,13 @@ export abstract class ProductRepository {
   public abstract listFeatured(limit: number): Promise<Product[]>;
   public abstract listNew(limit: number): Promise<Product[]>;
   public abstract findById(id: string): Promise<Product | null>;
+  public abstract findByIds(ids: string[]): Promise<Product[]>;
   public abstract findVariantOptions(query: string, limit: number): Promise<VariantOption[]>;
   public abstract findPurchasableVariants(ids: string[]): Promise<PurchasableVariant[]>;
   public abstract create(input: ProductInput, actor: string): Promise<Product>;
   public abstract update(id: string, input: ProductInput, actor: string): Promise<Product | null>;
   public abstract delete(id: string, actor: string): Promise<boolean>;
-  /** Records the rating shown on the product, as worked out from its reviews. */
   public abstract updateRating(id: string, average: number, count: number): Promise<void>;
-  /** Puts units back (cancelled orders). Works on retired variants too: the units existed. */
   public abstract incrementStock(lines: StockLine[]): Promise<void>;
-  /**
-   * Atomically takes units out of stock. Throws `InsufficientStockError` (and changes nothing) if any line cannot be served.
-   */
-  /**
-   * Takes units out of stock atomically; throws `InsufficientStockError` when a line cannot be served.
-   * By default only what can be sold today counts (live, active and published). The back office passes
-   * `sellableOnly: false` when taking an order the customer placed earlier: the units exist even if the product was retired since.
-   */
   public abstract decrementStock(lines: StockLine[], options?: { sellableOnly?: boolean }): Promise<void>;
 }

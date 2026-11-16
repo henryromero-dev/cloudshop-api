@@ -77,6 +77,25 @@ export class AuthService {
     return this.openSession(user);
   }
 
+  /**
+   * Changes the password of a signed-in user, who has to prove they know the current one: a session left open on a
+   * shared device must not be enough to take the account over. A wrong current password is a business error (422)
+   * and not "invalid credentials" (401), which the storefront takes as an expired session and signs the user out.
+   */
+  public async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+    const user = await this.users.findById(userId);
+    if (!user) {
+      throw new EntityNotFoundError('User', userId);
+    }
+    if (!(await this.hasher.verify(currentPassword, user.passwordHash))) {
+      throw new BusinessRuleError('The current password is not correct', 'current_password_incorrect');
+    }
+    if (currentPassword === newPassword) {
+      throw new BusinessRuleError('The new password must be different from the current one', 'password_unchanged');
+    }
+    await this.users.updatePasswordHash(user.id, await this.hasher.hash(newPassword));
+  }
+
   public async getProfile(userId: string): Promise<UserView> {
     const user = await this.users.findById(userId);
     if (!user) {

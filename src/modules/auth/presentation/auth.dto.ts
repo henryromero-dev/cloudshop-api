@@ -54,3 +54,37 @@ export class RegisterDto {
   @MaxLength(16)
   public textCaptchaAnswer?: string;
 }
+
+export class ChangePasswordDto {
+  @IsString()
+  @Length(1, 72)
+  public currentPassword!: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  @MaxBytes(72)
+  public newPassword!: string;
+}
+
+export class ForgotPasswordDto {
+  @IsString()
+  @Length(1, 254)
+  public login!: string;
+}
+
+export class ResetPasswordDto {
+  @IsString()
+  @Length(1, 254)
+  public login!: string;
+
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'code must be six digits' })
+  public code!: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  @MaxBytes(72)
+  public newPassword!: string;
+}

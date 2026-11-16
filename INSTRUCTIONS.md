@@ -168,6 +168,12 @@ A conversation between a signed-in customer and the store about one order, insid
 - `POST /orders/mine/:id/received` moves the order with a conditional `UPDATE ... WHERE status = 'shipped'` (`OrderRepository.markDelivered`), so an order an admin cancelled meanwhile is never brought back.
 - Public views never include the author's account: `author_name` is a short name ("Ana L.") copied from the order's shipping details when the review is written.
 
+## Wishlist
+
+- A signed-in customer saves **products** (not variants) to come back to: `wishlist_items (user_id, product_id, created_at)`, primary key on both, cascading from users and products. Guests have no wishlist; the storefront sends them to the login.
+- Only ids are stored. `GET /wishlist` reads the products from the catalog every time (`ProductRepository.findByIds`) and leaves out the ones that are not for sale (unpublished, retired, or without an active variant), so a product that comes back to the shop comes back to the list too. The controller shapes them with the catalog's `toPublicProduct`, the same view the shop uses.
+- `PUT /wishlist/:productId` and `DELETE /wishlist/:productId` are idempotent (204). Saving a product that is not for sale is a `404`; the list holds up to `MAX_WISHLIST_ITEMS` (200), then `wishlist_full`.
+
 ## Binance Pay
 
 Third way to pay, next to PayPal and "contact to pay". Port `BinancePayGateway` (`orders/domain`), adapter `BinancePayHttpGateway` (merchant API v2 over `fetch`, every request signed with HMAC-SHA512 over `timestamp
@@ -219,6 +225,8 @@ Tests use `FakeBinancePayGateway` (`test/support/test-app.ts`); the HTTP adapter
 - Login does not reveal whether the username or the password was wrong and verifies a decoy hash for unknown users so timing does not leak which accounts exist.
 - Access tokens are JWT (HS256) with `sub`, `username`, `role`. The role comes from the token; a revoked/demoted user keeps access until the token expires, so keep `JWT_EXPIRES_IN` short for production and add refresh tokens + a deny-list if you need instant revocation.
 - `GET /auth/me` reloads the user from the database.
+- `POST /auth/change-password` (signed in, `204`): `{ currentPassword, newPassword }`, with the same rules for the new password as register (8-72 chars and bytes). It needs the current password, so an open session is not enough to take the account over. A wrong one is a `422 current_password_incorrect`, **never** `InvalidCredentialsError` (401): the storefront treats a 401 as an expired session and signs the user out. The new one must differ (`password_unchanged`). It is throttled to 5 a minute, because it is where a stolen session would guess the current password. Tokens are stateless, so other sessions of the same account stay valid until they expire (the same limitation as a demoted role).
+- **Recovering a forgotten password** (`PasswordResetService`, public routes, `204`, throttled to 5 a minute each): `POST /auth/forgot-password { login }` (username or email) emails a **six digit code** to the email of the account; `POST /auth/reset-password { login, code, newPassword }` sets the new password. Nothing reveals whether an account exists: asking always answers the same (nothing is sent for an unknown account, one without email, when the provider is off, or within a minute of the last code), and every reason a code is refused (no account, no open code, expired, used up, wrong) is the same `422 invalid_reset_code`. A code lives 15 minutes, allows 5 wrong tries, is used once, and a new one invalidates the previous. Only an HMAC of the code (keyed with `JWT_SECRET`) is stored in `password_resets`. `GET /auth/config` says `passwordReset: true` only when there is an email provider, so the storefront shows the option only when it can work. A wrong code is a business error (422), never a 401.
 
 ---
 

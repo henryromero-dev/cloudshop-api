@@ -29,13 +29,13 @@ describe('Auth', () => {
 
     it('advertises no site key while the check is off', async () => {
       const { body } = await ctx.http().get('/api/auth/config').expect(200);
-      expect(body).toEqual({ captchaSiteKey: null, textCaptcha: false });
+      expect(body).toEqual({ captchaSiteKey: null, textCaptcha: false, passwordReset: false });
     });
 
     it('advertises the site key once the check is on', async () => {
       ctx.captcha.enable();
       const { body } = await ctx.http().get('/api/auth/config').expect(200);
-      expect(body).toEqual({ captchaSiteKey: 'test-site-key', textCaptcha: false });
+      expect(body).toEqual({ captchaSiteKey: 'test-site-key', textCaptcha: false, passwordReset: false });
     });
 
     it('registers with a genuine token and rejects a missing or fake one with 422', async () => {
