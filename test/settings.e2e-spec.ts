@@ -76,4 +76,56 @@ describe('Store settings', () => {
     await asAdmin(ctx.http().put('/api/admin/settings')).send({}).expect(400);
     await asAdmin(ctx.http().put('/api/admin/settings')).send({ orderNotificationEmail: 'a@b.co', extra: 1 }).expect(400);
   });
+
+  it('charges shipping by the weight rates an admin saves, skipping products that ship free', async () => {
+    const url = '/api/admin/settings/shipping';
+    const original = (await asAdmin(ctx.http().get(url)).expect(200)).body;
+    await ctx.http().get(url).expect(401);
+
+    const variantOf = async (weight: number, freeShipping: boolean) => {
+      const sku = uniqueName('SH').toUpperCase();
+      const { body } = await asAdmin(ctx.http().post('/api/admin/products'))
+        .send({
+          name: sku,
+          weight,
+          freeShipping,
+          published: true,
+          variants: [{ name: sku, sku, stock: 20, price: 10, image: 'https://cdn.example.com/img.webp' }],
+        })
+        .expect(201);
+      expect(body.freeShipping).toBe(freeShipping);
+      return body.variants[0].id as string;
+    };
+    const heavy = await variantOf(0.8, false);
+    const gift = await variantOf(30, true);
+    const quote = async (...items: [string, number][]) =>
+      (
+        await ctx
+          .http()
+          .post('/api/checkout/quote')
+          .send({ items: items.map(([variantId, quantity]) => ({ variantId, quantity })) })
+          .expect(200)
+      ).body.shippingCost as number;
+
+    try {
+      const saved = await asAdmin(ctx.http().put(url))
+        .send({ rates: [{ upToKg: 2, cost: 8 }, { upToKg: 1, cost: 4 }], overCost: 40, freeFromEnabled: false, freeFrom: 0 })
+        .expect(200);
+      expect(saved.body.rates).toEqual([{ upToKg: 1, cost: 4 }, { upToKg: 2, cost: 8 }]);
+
+      expect(await quote([heavy, 1], [gift, 1])).toBe(4);
+      expect(await quote([heavy, 2])).toBe(8);
+      expect(await quote([heavy, 3])).toBe(40);
+      expect(await quote([gift, 2])).toBe(0);
+      const config = await ctx.http().get('/api/checkout/config').expect(200);
+      expect(config.body.freeShippingThreshold).toBeNull();
+
+      await asAdmin(ctx.http().put(url))
+        .send({ ...saved.body, rates: [{ upToKg: 1, cost: 4 }, { upToKg: 1, cost: 5 }] })
+        .expect(400);
+      await asAdmin(ctx.http().put(url)).send({ ...saved.body, overCost: -1 }).expect(400);
+    } finally {
+      await asAdmin(ctx.http().put(url)).send(original).expect(200);
+    }
+  });
 });

@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   CONTACT_FIELDS,
+  DEFAULT_SHIPPING_POLICY,
   ContactInfo,
   PAGO_MOVIL_FIELDS,
   PagoMovilAccount,
@@ -8,6 +9,7 @@ import {
   SettingKey,
   Settings,
   SettingsRepository,
+  type ShippingPolicy,
   SocialLinks,
   StoredRate,
   parseEmailList,
@@ -15,7 +17,31 @@ import {
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly settings: SettingsRepository) {}
+  constructor(
+    private readonly settings: SettingsRepository,
+    @Inject(DEFAULT_SHIPPING_POLICY) private readonly defaultShipping: ShippingPolicy,
+  ) {}
+
+  public async shippingPolicy(): Promise<ShippingPolicy> {
+    const stored = (await this.settings.findAll()).get(SettingKey.ShippingPolicy);
+    return stored ? (JSON.parse(stored) as ShippingPolicy) : this.defaultShipping;
+  }
+
+  public async updateShippingPolicy(
+    policy: ShippingPolicy,
+    actor: string,
+  ): Promise<ShippingPolicy> {
+    const rates = policy.rates
+      .map(({ upToKg, cost }) => ({ upToKg, cost }))
+      .sort((a, b) => a.upToKg - b.upToKg);
+    const { overCost, freeFromEnabled, freeFrom } = policy;
+    await this.settings.upsert(
+      SettingKey.ShippingPolicy,
+      JSON.stringify({ rates, overCost, freeFromEnabled, freeFrom }),
+      actor,
+    );
+    return this.shippingPolicy();
+  }
 
   public async get(): Promise<Settings> {
     const stored = await this.settings.findAll();

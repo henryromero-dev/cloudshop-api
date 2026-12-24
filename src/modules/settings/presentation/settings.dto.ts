@@ -1,6 +1,6 @@
-import { Transform } from 'class-transformer';
-import { isEmail, IsIn, IsString, Matches, MaxLength, Validate, ValidateIf, ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
-import { MAX_NOTIFICATION_EMAILS, parseEmailList } from '../domain/settings.js';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, isEmail, IsIn, IsNumber, IsString, Matches, Max, MaxLength, Min, Validate, ValidateIf, ValidateNested, ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
+import { MAX_NOTIFICATION_EMAILS, ShippingPolicy, ShippingRate, parseEmailList } from '../domain/settings.js';
 import { VENEZUELA_BANK_CODES, VENEZUELA_MOBILE_PHONE } from '../../../common/domain/venezuela.js';
 
 @ValidatorConstraint({ name: 'emailList' })
@@ -49,4 +49,22 @@ export class SavePagoMovilAccountDto {
   @ValidateIf((dto: SavePagoMovilAccountDto) => !blank(dto.document))
   @Matches(/^[VEJGPvejgp]?-?\d{5,10}$/, { message: 'document must be a cédula or RIF like V12345678' })
   public document!: string | null;
+}
+
+export class ShippingRateDto implements ShippingRate {
+  @IsNumber({ maxDecimalPlaces: 3 }) @Min(0.001) @Max(99_999) public upToKg!: number;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1_000_000) public cost!: number;
+}
+
+export class SaveShippingPolicyDto implements ShippingPolicy {
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique((rate: ShippingRateDto) => rate.upToKg, { message: 'rates must not repeat a weight' })
+  @ValidateNested({ each: true })
+  @Type(() => ShippingRateDto)
+  public rates!: ShippingRateDto[];
+
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1_000_000) public overCost!: number;
+  @IsBoolean() public freeFromEnabled!: boolean;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1_000_000) public freeFrom!: number;
 }

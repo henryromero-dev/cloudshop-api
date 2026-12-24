@@ -5,10 +5,12 @@ import {
 } from '../../../common/errors/domain.errors.js';
 import { finalPrice } from '../../catalog/domain/pricing.js';
 import { ProductRepository } from '../../catalog/domain/product.js';
+import { SettingsService } from '../../settings/application/settings.service.js';
 import {
   CHECKOUT_POLICY,
   CartItem,
   MAX_LINE_QUANTITY,
+  ParcelItem,
   Quote,
   QuoteLine,
   buildQuote,
@@ -24,6 +26,7 @@ export class QuoteService {
   constructor(
     private readonly products: ProductRepository,
     @Inject(CHECKOUT_POLICY) private readonly policy: CheckoutPolicy,
+    private readonly settings: SettingsService,
   ) {}
 
   public async quote(items: CartItem[]): Promise<Quote> {
@@ -44,6 +47,7 @@ export class QuoteService {
     const byId = new Map(found.map((variant) => [variant.variantId, variant]));
 
     const lines: QuoteLine[] = [];
+    const parcel: ParcelItem[] = [];
     for (const [variantId, quantity] of quantities) {
       const variant = byId.get(variantId);
       if (!variant) {
@@ -76,7 +80,17 @@ export class QuoteService {
         unitPrice: finalPrice(variant),
         quantity,
       });
+      parcel.push({
+        weight: variant.weight,
+        freeShipping: variant.freeShipping,
+        quantity,
+      });
     }
-    return buildQuote(lines, this.policy);
+    return buildQuote(
+      lines,
+      parcel,
+      await this.settings.shippingPolicy(),
+      this.policy.currency,
+    );
   }
 }

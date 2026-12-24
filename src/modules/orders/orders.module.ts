@@ -91,10 +91,6 @@ import {
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>): CheckoutPolicy => ({
         currency: STORE_CURRENCY,
-        freeShippingThreshold: config.get('FREE_SHIPPING_THRESHOLD', {
-          infer: true,
-        }),
-        flatShippingCost: config.get('FLAT_SHIPPING_COST', { infer: true }),
         paypalClientId:
           config.get('PAYPAL_CLIENT_ID', { infer: true }) &&
           config.get('PAYPAL_CLIENT_SECRET', { infer: true })

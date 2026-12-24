@@ -23,7 +23,18 @@ describe('Catalog', () => {
       expect(colors.body[0]).toEqual(expect.objectContaining({ hex: expect.any(String) }));
 
       const sizes = await ctx.http().get('/api/reference-data/sizes').expect(200);
-      expect(sizes.body.map((size: { code: string }) => size.code).slice(0, 3)).toEqual(['S', 'M', 'L']);
+      // Sizes come in wearing order, not alphabetical, and everything is named in Spanish.
+      expect(sizes.body.map((size: { code: string }) => size.code)).toEqual(['XS', 'S', 'M', 'L', 'XL', 'XXL', 'ÚNICA']);
+      expect(sizes.body.map((size: { name: string }) => size.name)).toContain('Mediana');
+      const names = colors.body.map((color: { name: string }) => color.name);
+      expect(names).toEqual(expect.arrayContaining(['Negro', 'Blanco', 'Azul marino', 'Verde oliva', 'Arena', 'Multicolor']));
+      expect(names).not.toEqual(expect.arrayContaining(['Black']));
+      expect(colors.body).toHaveLength(23);
+      const genders = await ctx.http().get('/api/reference-data/genders').expect(200);
+      expect(genders.body.map((gender: { code: string; name: string }) => [gender.code, gender.name])).toEqual([
+        ['M', 'Hombre'],
+        ['F', 'Mujer'],
+      ]);
 
       const featured = await ctx.http().get('/api/categories/featured?limit=2').expect(200);
       expect(featured.body).toHaveLength(2);

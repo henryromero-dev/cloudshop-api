@@ -8,12 +8,11 @@ import {
   PurchasableVariant,
 } from '../../catalog/domain/product.js';
 import { CheckoutPolicy } from '../domain/checkout.js';
+import { SettingsService } from '../../settings/application/settings.service.js';
 import { QuoteService } from './quote.service.js';
 
 const policy: CheckoutPolicy = {
   currency: 'USD',
-  freeShippingThreshold: 75,
-  flatShippingCost: 5.99,
   paypalClientId: null,
 };
 
@@ -23,6 +22,8 @@ const variant = (
   productId: 'p-1',
   variantId: 'v-1',
   productName: 'Tee',
+  weight: 0.4,
+  freeShipping: false,
   name: 'Tee Black S',
   sku: 'TEE-BLK-S',
   image: '',
@@ -40,7 +41,15 @@ const serviceWith = (variants: PurchasableVariant[]) => {
     findPurchasableVariants: async (ids: string[]) =>
       variants.filter((item) => ids.includes(item.variantId)),
   } as unknown as ProductRepository;
-  return new QuoteService(catalog, policy);
+  const settings = {
+    shippingPolicy: async () => ({
+      rates: [{ upToKg: 1, cost: 4 }],
+      overCost: 9,
+      freeFromEnabled: true,
+      freeFrom: 75,
+    }),
+  } as unknown as SettingsService;
+  return new QuoteService(catalog, policy, settings);
 };
 
 describe('QuoteService', () => {
@@ -57,6 +66,20 @@ describe('QuoteService', () => {
       shippingCost: 0,
       total: 198,
     });
+  });
+
+  it('charges by the weight the catalog says, leaving out what ships free', async () => {
+    const service = serviceWith([
+      variant({ price: 10 }),
+      variant({ variantId: 'v-2', price: 10, weight: 8, freeShipping: true }),
+    ]);
+
+    const quote = await service.quote([
+      { variantId: 'v-1', quantity: 3 },
+      { variantId: 'v-2', quantity: 1 },
+    ]);
+
+    expect(quote.shippingCost).toBe(9);
   });
 
   it('merges duplicate lines before checking stock', async () => {

@@ -25,6 +25,7 @@ export interface Product extends Audit {
   description: string;
   brand: string;
   weight: number;
+  freeShipping: boolean;
   keywords: string;
   published: boolean;
   featured: boolean;
@@ -61,6 +62,7 @@ export interface ProductInput {
   description: string;
   brand: string;
   weight: number;
+  freeShipping: boolean;
   keywords: string;
   published: boolean;
   featured: boolean;
@@ -109,6 +111,8 @@ export interface VariantOption {
  */
 export interface PurchasableVariant extends VariantOption {
   productName: string;
+  weight: number;
+  freeShipping: boolean;
   stock: number;
   active: boolean;
   published: boolean;

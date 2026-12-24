@@ -62,7 +62,6 @@ describe('Commerce', () => {
       expect(body).toEqual({
         currency: 'USD',
         freeShippingThreshold: 75,
-        flatShippingCost: 5.99,
         paypalClientId: null,
         binanceEnabled: false,
         pagoMovil: null,

@@ -39,7 +39,7 @@ describe('PagoMovilService', () => {
   beforeEach(() => {
     vi.useRealTimers();
     store = new InMemorySettings();
-    settings = new SettingsService(store);
+    settings = new SettingsService(store, { rates: [], overCost: 5.99, freeFromEnabled: true, freeFrom: 75 });
     rates = new FakeRates();
     service = new PagoMovilService(rates, settings);
   });

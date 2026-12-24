@@ -24,7 +24,7 @@ describe('SettingsService', () => {
 
   beforeEach(() => {
     store = new InMemorySettings();
-    service = new SettingsService(store);
+    service = new SettingsService(store, { rates: [], overCost: 5.99, freeFromEnabled: true, freeFrom: 75 });
   });
 
   it('starts with nothing set', async () => {

@@ -46,6 +46,7 @@ export class ProductBodyDto implements ProductInput {
   @IsOptional() @IsString() public description: string = '';
   @IsOptional() @IsString() @MaxLength(120) public brand: string = '';
   @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(99_999) public weight: number = 0;
+  @IsOptional() @IsBoolean() public freeShipping: boolean = false;
   @IsOptional() @IsString() @MaxLength(400) public keywords: string = '';
   @IsOptional() @IsBoolean() public published: boolean = false;
   @IsOptional() @IsBoolean() public featured: boolean = false;

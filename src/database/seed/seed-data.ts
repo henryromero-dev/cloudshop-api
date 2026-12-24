@@ -1,22 +1,43 @@
+/** Reference data: the same rows as migration `0020_referencias_es`. A new or renamed value also needs a migration. */
 export const COLORS = [
-  { code: 'BLK', name: 'Black', hex: '#212529' },
-  { code: 'WHT', name: 'White', hex: '#f5f5f5' },
-  { code: 'RED', name: 'Red', hex: '#d62828' },
-  { code: 'NVY', name: 'Navy', hex: '#1d3557' },
-  { code: 'OLV', name: 'Olive', hex: '#6b705c' },
-  { code: 'SND', name: 'Sand', hex: '#e9c46a' },
+  { code: 'BLK', name: 'Negro', hex: '#212529' },
+  { code: 'WHT', name: 'Blanco', hex: '#f5f5f5' },
+  { code: 'GRY', name: 'Gris', hex: '#9e9e9e' },
+  { code: 'RED', name: 'Rojo', hex: '#d62828' },
+  { code: 'WIN', name: 'Vinotinto', hex: '#722f37' },
+  { code: 'PNK', name: 'Rosado', hex: '#f48fb1' },
+  { code: 'FUC', name: 'Fucsia', hex: '#e6177e' },
+  { code: 'PUR', name: 'Morado', hex: '#6a1b9a' },
+  { code: 'LIL', name: 'Lila', hex: '#c9a7ff' },
+  { code: 'BLU', name: 'Azul', hex: '#1e63d0' },
+  { code: 'NVY', name: 'Azul marino', hex: '#1d3557' },
+  { code: 'SKY', name: 'Celeste', hex: '#81d4fa' },
+  { code: 'GRN', name: 'Verde', hex: '#2e7d32' },
+  { code: 'OLV', name: 'Verde oliva', hex: '#6b705c' },
+  { code: 'YLW', name: 'Amarillo', hex: '#ffd60a' },
+  { code: 'ORG', name: 'Naranja', hex: '#f77f00' },
+  { code: 'BEI', name: 'Beige', hex: '#d9c7a7' },
+  { code: 'SND', name: 'Arena', hex: '#e9c46a' },
+  { code: 'BRN', name: 'Marrón', hex: '#6d4c41' },
+  { code: 'CRM', name: 'Crema', hex: '#fff3d6' },
+  { code: 'GLD', name: 'Dorado', hex: '#c9a227' },
+  { code: 'SLV', name: 'Plateado', hex: '#c0c6cc' },
+  { code: 'MUL', name: 'Multicolor', hex: '#b0a8b9' },
 ];
 
 export const SIZES = [
-  { code: 'S', name: 'Small', sortOrder: 1 },
-  { code: 'M', name: 'Medium', sortOrder: 2 },
-  { code: 'L', name: 'Large', sortOrder: 3 },
-  { code: 'XL', name: 'Extra Large', sortOrder: 4 },
+  { code: 'XS', name: 'Extra pequeña', sortOrder: 0 },
+  { code: 'S', name: 'Pequeña', sortOrder: 1 },
+  { code: 'M', name: 'Mediana', sortOrder: 2 },
+  { code: 'L', name: 'Grande', sortOrder: 3 },
+  { code: 'XL', name: 'Extra grande', sortOrder: 4 },
+  { code: 'XXL', name: 'Doble extra grande', sortOrder: 5 },
+  { code: 'ÚNICA', name: 'Talla única', sortOrder: 6 },
 ];
 
 export const GENDERS = [
-  { code: 'M', name: 'Men' },
-  { code: 'F', name: 'Women' },
+  { code: 'F', name: 'Mujer' },
+  { code: 'M', name: 'Hombre' },
 ];
 
 export const CATEGORIES = [

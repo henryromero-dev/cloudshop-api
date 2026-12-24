@@ -215,6 +215,7 @@ export const products = pgTable(
     weight: numeric('weight', { precision: 8, scale: 3, mode: 'number' })
       .notNull()
       .default(0),
+    freeShipping: boolean('free_shipping').notNull().default(false),
     keywords: varchar('keywords', { length: 400 }).notNull().default(''),
     published: boolean('published').notNull().default(false),
     featured: boolean('featured').notNull().default(false),

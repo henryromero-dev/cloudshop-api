@@ -79,8 +79,10 @@ export class CheckoutService {
 
   /** Public checkout settings the storefront needs: currency, shipping rules and the PayPal client id. */
   public async config(): Promise<CheckoutConfig> {
+    const shipping = await this.settings.shippingPolicy();
     return {
       ...this.policy,
+      freeShippingThreshold: shipping.freeFromEnabled ? shipping.freeFrom : null,
       binanceEnabled: this.binance.enabled,
       pagoMovil: await this.pagoMovil.config(),
     };

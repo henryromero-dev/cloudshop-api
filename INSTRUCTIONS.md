@@ -36,7 +36,7 @@ Config comes from `.env` (dev), `.env.test` (e2e, selected by `NODE_ENV`), valid
 | `TRUST_PROXY` | number of reverse proxies in front of the API, so rate limiting sees real client IPs (default 0) |
 | `SWAGGER_ENABLED` | expose `/api/docs` (off by default in production) |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_EMAIL` | admin created by the seed **only if it does not exist**. In production `ADMIN_PASSWORD` and `CORS_ORIGINS` must be set explicitly (the app refuses to start with the defaults) |
-| `FREE_SHIPPING_THRESHOLD`, `FLAT_SHIPPING_COST` | checkout policy, exposed at `GET /api/checkout/config`. The currency is always USD (`STORE_CURRENCY` constant in `orders/domain/checkout.ts`) |
+| `FREE_SHIPPING_THRESHOLD`, `FLAT_SHIPPING_COST` | shipping policy in force until an admin saves one (see *Shipping by weight*). The currency is always USD (`STORE_CURRENCY` constant in `orders/domain/checkout.ts`) |
 | `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | PayPal REST credentials (sandbox or live). Blank = PayPal disabled |
 | `BINANCE_PAY_API_KEY`, `BINANCE_PAY_API_SECRET`, `BINANCE_PAY_CURRENCY` (USDT), `BINANCE_PAY_BASE_URL` | Binance Pay merchant API. Blank key/secret = Binance Pay is not offered (`binanceEnabled: false` in the checkout config) |
 | `BCV_RATES_URL` | where the bolívar rate for Pago Móvil is read from (default `https://bcv.justcarlux.dev/api/v1/rates`, answering `{ rates: { usd }, updatedAt }`) |
@@ -234,7 +234,7 @@ Tests use `FakeBinancePayGateway` (`test/support/test-app.ts`); the HTTP adapter
 
 The browser is never trusted for amounts. It sends **variant ids and quantities only**.
 
-1. `QuoteService` loads the variants from the catalog, checks they exist, are active, belong to a published product and have stock, and prices them (`finalPrice` = price + tax, then discount). Shipping and total come from `buildQuote` in integer cents (`itemTotal + shippingCost === total` exactly, which PayPal validates).
+1. `QuoteService` loads the variants from the catalog, checks they exist, are active, belong to a published product and have stock, and prices them (`finalPrice` = price + tax, then discount). Shipping (see *Shipping by weight*) and total come from `buildQuote` in integer cents (`itemTotal + shippingCost === total` exactly, which PayPal validates).
 2. **Contact to pay** (`POST /checkout/orders`): `OrderPlacementService` runs one transaction: find-or-create the customer by email, reserve stock, create the order (`pending`, payment `contact` + channel).
 3. **PayPal**: `POST /checkout/paypal/orders` quotes the cart, creates the PayPal order through the `PaymentGateway` port (idempotent `PayPal-Request-Id`) and stores a `checkout_intents` row (items, shipping, quoted amount). `POST .../capture` then:
    - looks the intent up by PayPal order id (404 if unknown or owned by another user),
@@ -330,3 +330,9 @@ Before writing a helper, validator, mapper, query, DTO or service method, search
 ## Deployment
 
 Production runs on a Hetzner server (Docker Compose behind Caddy). **How to deploy, verify and operate it is in `C:\dev\cloudshop-deploy\deploy.md`: read it before deploying.** The API image is built from this folder's `Dockerfile`; the `migrate` job there applies `drizzle/` migrations and the seed (`SEED_DEMO_DATA=false` in production). Never commit or push, and never print the server's secrets.
+
+## Shipping by weight
+
+`calculateShipping` (`orders/domain/checkout.ts`) adds up `products.weight` (kg, per unit, in grams to avoid float drift) of the units whose product does not have `free_shipping`, and charges the first rate with `upToKg` at or above it, or `overCost` above the heaviest one. Nothing is charged when every product ships free, or when `freeFromEnabled` is on and the item total reaches `freeFrom`.
+
+The policy is edited at `GET/PUT /api/admin/settings/shipping` (`{ rates: [{ upToKg, cost }], overCost, freeFromEnabled, freeFrom }`), stored as JSON in `site_settings` under `shipping.policy` and read by `SettingsService.shippingPolicy()`. While nothing is saved it has no rates, `overCost = FLAT_SHIPPING_COST` and free from `FREE_SHIPPING_THRESHOLD`. `GET /checkout/config` publishes only `freeShippingThreshold` (`null` when switched off). Orders and payment intents keep the cost they were quoted with.

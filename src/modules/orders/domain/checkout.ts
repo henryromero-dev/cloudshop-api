@@ -1,10 +1,9 @@
 import { fromCents, toCents } from '../../../common/domain/money.js';
 import { CustomerDetails } from '../../../common/domain/customer-details.js';
+import { ShippingPolicy } from '../../settings/domain/settings.js';
 
 export interface CheckoutPolicy {
   currency: string;
-  freeShippingThreshold: number;
-  flatShippingCost: number;
   /** Public PayPal client id; `null` when PayPal is not configured on the server. */
   paypalClientId: string | null;
 }
@@ -19,6 +18,8 @@ export interface PagoMovilConfig {
 }
 
 export type CheckoutConfig = CheckoutPolicy & {
+  /** `null` when the store does not give free shipping by purchase amount. */
+  freeShippingThreshold: number | null;
   binanceEnabled: boolean;
   pagoMovil: PagoMovilConfig | null;
 };
@@ -85,37 +86,60 @@ export type NewCheckoutIntent = Omit<
   'id' | 'status' | 'orderId'
 >;
 
+/** What a cart line adds to the parcel. `weight` is the weight of one unit, in kilograms. */
+export interface ParcelItem {
+  weight: number;
+  freeShipping: boolean;
+  quantity: number;
+}
+
 /**
- * Shipping is free from the threshold and flat-rate below it. Works on the tax-included item total.
+ * Charged by the weight of the units that do not ship free, unless the tax-included item total earns free shipping.
  */
 export function calculateShipping(
   itemTotal: number,
-  policy: CheckoutPolicy,
+  parcel: ParcelItem[],
+  shipping: ShippingPolicy,
 ): number {
-  if (itemTotal <= 0) {
+  const charged = parcel.filter((item) => !item.freeShipping);
+  if (
+    !charged.length ||
+    (shipping.freeFromEnabled && itemTotal >= shipping.freeFrom)
+  ) {
     return 0;
   }
-  return itemTotal >= policy.freeShippingThreshold
-    ? 0
-    : policy.flatShippingCost;
+  // Added up in grams: 0.1 kg + 0.2 kg must still fit a 0.3 kg rate.
+  const grams = charged.reduce(
+    (acc, item) => acc + Math.round(item.weight * 1000) * item.quantity,
+    0,
+  );
+  const rate = shipping.rates.find(
+    (candidate) => grams <= Math.round(candidate.upToKg * 1000),
+  );
+  return rate ? rate.cost : shipping.overCost;
 }
 
 /**
  * Sums a quote in integer cents so `itemTotal + shippingCost === total` holds exactly (PayPal validates it strictly).
  */
-export function buildQuote(lines: QuoteLine[], policy: CheckoutPolicy): Quote {
+export function buildQuote(
+  lines: QuoteLine[],
+  parcel: ParcelItem[],
+  shipping: ShippingPolicy,
+  currency: string,
+): Quote {
   const itemCents = lines.reduce(
     (acc, line) => acc + toCents(line.unitPrice) * line.quantity,
     0,
   );
   const shippingCents = toCents(
-    calculateShipping(fromCents(itemCents), policy),
+    calculateShipping(fromCents(itemCents), parcel, shipping),
   );
   return {
     lines,
     itemTotal: fromCents(itemCents),
     shippingCost: fromCents(shippingCents),
     total: fromCents(itemCents + shippingCents),
-    currency: policy.currency,
+    currency,
   };
 }

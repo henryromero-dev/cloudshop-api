@@ -26,6 +26,25 @@ export interface StoredRate {
   updatedAt: Date;
 }
 
+/** Shipping cost of a parcel weighing up to `upToKg`. */
+export interface ShippingRate {
+  upToKg: number;
+  cost: number;
+}
+
+/** How shipping is charged: by the weight of the parcel, and free from a purchase amount when that is switched on. */
+export interface ShippingPolicy {
+  /** Lightest first. */
+  rates: ShippingRate[];
+  /** Charged above the heaviest rate, or for any weight while there are no rates. */
+  overCost: number;
+  freeFromEnabled: boolean;
+  freeFrom: number;
+}
+
+/** The policy in force while the admin has not saved one. */
+export const DEFAULT_SHIPPING_POLICY = Symbol('DEFAULT_SHIPPING_POLICY');
+
 /** The most addresses that can receive the notice of a purchase. */
 export const MAX_NOTIFICATION_EMAILS = 10;
 
@@ -56,6 +75,8 @@ export const SettingKey = {
   PagoMovilRate: 'pagomovil.rate',
   PagoMovilRateAt: 'pagomovil.rate_at',
   MessagesDigestSentAt: 'messages.digest_sent_at',
+  /** The whole `ShippingPolicy` as JSON, so its rates are replaced all at once. */
+  ShippingPolicy: 'shipping.policy',
 } as const;
 export type SettingKey =
   | (typeof SettingKey)[keyof typeof SettingKey]
