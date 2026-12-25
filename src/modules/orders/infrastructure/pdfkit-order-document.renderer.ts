@@ -87,7 +87,12 @@ export class PdfkitOrderDocumentRenderer extends OrderDocumentRenderer {
       this.block(
         doc,
         'Customer',
-        [model.customer.name, model.customer.email, model.customer.phone],
+        [
+          model.customer.name,
+          model.customer.documentId,
+          model.customer.email,
+          model.customer.phone,
+        ].filter(Boolean),
         50,
         124,
       ),

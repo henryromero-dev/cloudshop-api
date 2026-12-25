@@ -12,19 +12,27 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsEmail, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsEmail, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { CurrentUser, Roles } from '../../../common/auth/decorators.js';
 import { UserRole } from '../../../common/auth/roles.js';
 import type { AuthenticatedUser } from '../../../common/auth/roles.js';
+import { VENEZUELA_DOCUMENT } from '../../../common/domain/venezuela.js';
 import { PageQueryDto } from '../../../common/presentation/page-query.dto.js';
 import { CustomersService } from '../application/customers.service.js';
 import { CustomerInput } from '../domain/customer.js';
+
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 export class CustomerBodyDto implements CustomerInput {
   @IsString() @Length(1, 80) public firstName!: string;
   @IsString() @Length(1, 80) public lastName!: string;
   @IsEmail() @MaxLength(254) public email!: string;
   @IsOptional() @IsString() @MaxLength(40) public phone: string = '';
+  @Transform(trim)
+  @IsString()
+  @Matches(VENEZUELA_DOCUMENT, { message: 'documentId must be a cédula like V12345678' })
+  public documentId!: string;
   @IsOptional() @IsString() @MaxLength(300) public address: string = '';
 }
 

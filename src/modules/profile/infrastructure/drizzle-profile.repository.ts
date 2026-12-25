@@ -11,6 +11,7 @@ const toDomain = (row: ProfileRow): Profile => ({
   firstName: row.firstName,
   lastName: row.lastName,
   phone: row.phone,
+  documentId: row.documentId,
   address: row.address,
   city: row.city,
   state: row.state,

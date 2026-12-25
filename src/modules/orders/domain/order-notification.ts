@@ -58,6 +58,7 @@ export function buildOrderNotification(context: {
     `Date: ${doc.issuedAt}`,
     '',
     `Customer: ${doc.customer.name}`,
+    ...(doc.customer.documentId ? [`ID: ${doc.customer.documentId}`] : []),
     `Email: ${doc.customer.email}`,
     `Phone: ${doc.customer.phone}`,
     `Payment: ${payment}`,
@@ -91,7 +92,7 @@ export function buildOrderNotification(context: {
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#111;max-width:560px;margin:0 auto">
 <h2 style="margin:0 0 4px">New order ${escapeHtml(order.number)}</h2>
 <p style="margin:0 0 16px;color:#666">${escapeHtml(storeName)} &middot; ${escapeHtml(doc.issuedAt)} &middot; ${escapeHtml(doc.status)}</p>
-<p style="margin:0"><strong>${escapeHtml(doc.customer.name)}</strong><br>${escapeHtml(doc.customer.email)}<br>${escapeHtml(doc.customer.phone)}</p>
+<p style="margin:0"><strong>${escapeHtml(doc.customer.name)}</strong>${doc.customer.documentId ? `<br>${escapeHtml(doc.customer.documentId)}` : ''}<br>${escapeHtml(doc.customer.email)}<br>${escapeHtml(doc.customer.phone)}</p>
 <p style="margin:12px 0 0"><strong>Payment</strong><br>${escapeHtml(payment)}</p>
 ${shipTo}
 <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:14px"><thead><tr><th style="${cell}text-align:left">Item</th><th style="${cell}">Qty</th><th style="${cell}text-align:right">Total</th></tr></thead><tbody>${rows}</tbody><tfoot>${totals}</tfoot></table>

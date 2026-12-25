@@ -83,11 +83,11 @@ export const PRODUCTS: ProductTemplate[] = [
 ];
 
 export const CUSTOMERS = [
-  { firstName: 'Emma', lastName: 'Johnson', email: 'emma.johnson@example.com', phone: '+1 555 0101', address: '12 Maple Street, Austin', loyaltyPoints: 120 },
-  { firstName: 'Liam', lastName: 'Smith', email: 'liam.smith@example.com', phone: '+1 555 0102', address: '48 Oak Avenue, Denver', loyaltyPoints: 45 },
-  { firstName: 'Sofia', lastName: 'Garcia', email: 'sofia.garcia@example.com', phone: '+1 555 0103', address: '7 Pine Road, Miami', loyaltyPoints: 310 },
-  { firstName: 'Noah', lastName: 'Brown', email: 'noah.brown@example.com', phone: '+1 555 0104', address: '91 Cedar Lane, Seattle', loyaltyPoints: 0 },
-  { firstName: 'Olivia', lastName: 'Martin', email: 'olivia.martin@example.com', phone: '+1 555 0105', address: '23 Birch Court, Boston', loyaltyPoints: 75 },
+  { firstName: 'Emma', lastName: 'Johnson', email: 'emma.johnson@example.com', phone: '+1 555 0101', documentId: 'V10000001', address: '12 Maple Street, Austin', loyaltyPoints: 120 },
+  { firstName: 'Liam', lastName: 'Smith', email: 'liam.smith@example.com', phone: '+1 555 0102', documentId: 'V10000002', address: '48 Oak Avenue, Denver', loyaltyPoints: 45 },
+  { firstName: 'Sofia', lastName: 'Garcia', email: 'sofia.garcia@example.com', phone: '+1 555 0103', documentId: 'V10000003', address: '7 Pine Road, Miami', loyaltyPoints: 310 },
+  { firstName: 'Noah', lastName: 'Brown', email: 'noah.brown@example.com', phone: '+1 555 0104', documentId: 'V10000004', address: '91 Cedar Lane, Seattle', loyaltyPoints: 0 },
+  { firstName: 'Olivia', lastName: 'Martin', email: 'olivia.martin@example.com', phone: '+1 555 0105', documentId: 'V10000005', address: '23 Birch Court, Boston', loyaltyPoints: 75 },
 ];
 
 export type SeedOrderStatus = 'pending' | 'paid' | 'shipped' | 'delivered' | 'cancelled';

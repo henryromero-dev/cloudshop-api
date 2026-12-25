@@ -149,7 +149,7 @@ describe('Soft delete', () => {
   it('retires a customer, keeps their orders editable and frees the email', async () => {
     const email = `${uniqueName('soft')}@example.com`;
     const customer = await asAdmin(ctx.http().post('/api/admin/customers'))
-      .send({ firstName: 'Sofi', lastName: 'Deleted', email })
+      .send({ firstName: 'Sofi', lastName: 'Deleted', email, documentId: 'V12345678' })
       .expect(201);
     const { first } = await productWithOrder();
     const order = await asAdmin(ctx.http().post('/api/admin/orders'))
@@ -176,6 +176,6 @@ describe('Soft delete', () => {
       .send({ customerId: customer.body.id, status: 'pending', items: [{ variantId: first.id, quantity: 1 }] });
     expect(other.status).toBe(422);
 
-    await asAdmin(ctx.http().post('/api/admin/customers')).send({ firstName: 'Sofi', lastName: 'Again', email }).expect(201);
+    await asAdmin(ctx.http().post('/api/admin/customers')).send({ firstName: 'Sofi', lastName: 'Again', email, documentId: 'V12345678' }).expect(201);
   });
 });

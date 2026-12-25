@@ -75,6 +75,7 @@ export class OrderDocumentsService {
             name: `${customer.firstName} ${customer.lastName}`,
             email: customer.email,
             phone: customer.phone,
+            documentId: customer.documentId,
           }
         : null,
     });

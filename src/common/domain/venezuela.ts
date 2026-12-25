@@ -66,3 +66,5 @@ export const VENEZUELA_BANKS: Record<string, string> = {
 export const VENEZUELA_BANK_CODES = Object.keys(VENEZUELA_BANKS);
 
 export const VENEZUELA_MOBILE_PHONE = /^04\d{9}$/;
+
+export const VENEZUELA_DOCUMENT = /^[VEJGPvejgp]?-?\d{5,10}$/;

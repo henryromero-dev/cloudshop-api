@@ -65,7 +65,11 @@ const toDomain = (row: OrderAggregate): Order => ({
   shipping: row.shipping
     ? {
         cost: row.shippingCost,
-        details: { ...row.shipping, state: row.shipping.state ?? '' },
+        details: {
+          ...row.shipping,
+          state: row.shipping.state ?? '',
+          documentId: row.shipping.documentId ?? '',
+        },
       }
     : null,
   payment: row.paymentMethod

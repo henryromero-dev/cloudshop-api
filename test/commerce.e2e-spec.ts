@@ -361,8 +361,10 @@ describe('Commerce', () => {
       expect(empty.body).toMatchObject({ email: buyer.user.email, firstName: '', state: '', country: 'VE' });
 
       await ctx.http().put('/api/profile').set(auth).send({ ...shipping, email: 'not-an-email' }).expect(400);
+      await ctx.http().put('/api/profile').set(auth).send({ ...shipping, documentId: '' }).expect(400);
+      await ctx.http().put('/api/profile').set(auth).send({ ...shipping, documentId: 'abc' }).expect(400);
       const saved = await ctx.http().put('/api/profile').set(auth).send({ ...shipping, city: 'Valencia', state: 'Carabobo' }).expect(200);
-      expect(saved.body).toMatchObject({ city: 'Valencia', state: 'Carabobo', country: 'VE' });
+      expect(saved.body).toMatchObject({ city: 'Valencia', state: 'Carabobo', documentId: 'V12345678', country: 'VE' });
 
       const again = await ctx.http().get('/api/profile').set(auth).expect(200);
       expect(again.body).toMatchObject({ city: 'Valencia', state: 'Carabobo', firstName: 'Bea' });
@@ -393,11 +395,11 @@ describe('Commerce', () => {
     it('manages customers', async () => {
       const email = `${uniqueName('cus')}@example.com`;
       const created = await asAdmin(ctx.http().post('/api/admin/customers'))
-        .send({ firstName: 'Cleo', lastName: 'Cust', email })
+        .send({ firstName: 'Cleo', lastName: 'Cust', email, documentId: 'V12345678' })
         .expect(201);
-      await asAdmin(ctx.http().post('/api/admin/customers')).send({ firstName: 'Dup', lastName: 'Cust', email: email.toUpperCase() }).expect(409);
+      await asAdmin(ctx.http().post('/api/admin/customers')).send({ firstName: 'Dup', lastName: 'Cust', email: email.toUpperCase(), documentId: 'V12345678' }).expect(409);
 
-      await asAdmin(ctx.http().put(`/api/admin/customers/${created.body.id}`)).send({ firstName: 'Cleo', lastName: 'Renamed', email }).expect(200);
+      await asAdmin(ctx.http().put(`/api/admin/customers/${created.body.id}`)).send({ firstName: 'Cleo', lastName: 'Renamed', email, documentId: 'V87654321' }).expect(200);
       const page = await asAdmin(ctx.http().get('/api/admin/customers?pageSize=2')).expect(200);
       expect(page.body.items).toHaveLength(2);
       await asAdmin(ctx.http().delete(`/api/admin/customers/${created.body.id}`)).expect(204);

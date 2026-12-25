@@ -137,6 +137,7 @@ export const profiles = pgTable('profiles', {
   firstName: varchar('first_name', { length: 80 }).notNull().default(''),
   lastName: varchar('last_name', { length: 80 }).notNull().default(''),
   phone: varchar('phone', { length: 40 }).notNull().default(''),
+  documentId: varchar('document_id', { length: 20 }).notNull().default(''),
   address: varchar('address', { length: 200 }).notNull().default(''),
   city: varchar('city', { length: 80 }).notNull().default(''),
   state: varchar('state', { length: 80 }).notNull().default(''),
@@ -317,6 +318,7 @@ export const customers = pgTable(
     lastName: varchar('last_name', { length: 80 }).notNull(),
     email: varchar('email', { length: 254 }).notNull(),
     phone: varchar('phone', { length: 40 }).notNull().default(''),
+    documentId: varchar('document_id', { length: 20 }).notNull().default(''),
     address: varchar('address', { length: 300 }).notNull().default(''),
     loyaltyPoints: integer('loyalty_points').notNull().default(0),
     ...audit,
@@ -334,6 +336,8 @@ export interface ShippingDetailsJson {
   firstName: string;
   lastName: string;
   phone: string;
+  /** Missing on orders and payment intents created before the field existed. */
+  documentId?: string;
   address: string;
   city: string;
   /** Missing on orders and payment intents created before the field existed. */

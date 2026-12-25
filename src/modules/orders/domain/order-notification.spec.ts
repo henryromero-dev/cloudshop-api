@@ -18,7 +18,7 @@ const order = (overrides: Partial<Order> = {}): Order => ({
   total: 93.99,
   shipping: {
     cost: 5.99,
-    details: { email: 'bea@example.com', firstName: 'Bea', lastName: 'Buyer', phone: '+1 555 0000', address: 'Av. Principal 1', city: 'Caracas', state: 'Distrito Capital', zip: '1010', country: 'VE' },
+    details: { email: 'bea@example.com', firstName: 'Bea', lastName: 'Buyer', phone: '+1 555 0000', documentId: 'V12345678', address: 'Av. Principal 1', city: 'Caracas', state: 'Distrito Capital', zip: '1010', country: 'VE' },
   },
   payment: { method: 'paypal', transactionId: 'TX-123', payerEmail: 'payer@example.com', contactChannel: null },
   createdAt: new Date('2026-11-04T16:30:00Z'),
@@ -38,6 +38,7 @@ describe('buildOrderNotification', () => {
 
     expect(subject).toBe('New order BD-1001: $93.99');
     expect(text).toContain('Customer: Bea Buyer');
+    expect(text).toContain('ID: V12345678');
     expect(text).toContain('Payment: PayPal, transaction TX-123');
     expect(text).toContain('2 x Classic Crew Tee (P01-BLK-S) - $88.00');
     expect(text).toContain('Total: $93.99');
@@ -56,7 +57,7 @@ describe('buildOrderNotification', () => {
     const hostile = order({
       shipping: {
         cost: 0,
-        details: { email: 'x@example.com', firstName: '<script>alert(1)</script>', lastName: 'A&B', phone: '1', address: '"><img src=x onerror=1>', city: 'C', state: 'Zulia', zip: '1', country: 'VE' },
+        details: { email: 'x@example.com', firstName: '<script>alert(1)</script>', lastName: 'A&B', phone: '1', documentId: 'V12345678', address: '"><img src=x onerror=1>', city: 'C', state: 'Zulia', zip: '1', country: 'VE' },
       },
       items: [{ id: 'i-1', variantId: null, productId: null, name: '<b>Tee</b>', sku: 'S"1', image: '', quantity: 1, price: 10, discount: 0, tax: 0, total: 10 }],
     });

@@ -128,6 +128,23 @@ export class OrderPlacementService {
   private async resolveCustomer(shipping: ShippingDetails, actor: string) {
     const existing = await this.customers.findByEmail(shipping.email);
     if (existing) {
+      if (!existing.documentId && shipping.documentId) {
+        const updated = await this.customers.update(
+          existing.id,
+          {
+            firstName: existing.firstName,
+            lastName: existing.lastName,
+            email: existing.email,
+            phone: existing.phone,
+            documentId: shipping.documentId,
+            address: existing.address,
+          },
+          actor,
+        );
+        if (updated) {
+          return updated;
+        }
+      }
       return existing;
     }
     return this.customers.createIfAbsent(
@@ -136,7 +153,13 @@ export class OrderPlacementService {
         lastName: shipping.lastName,
         email: shipping.email,
         phone: shipping.phone,
-        address: [shipping.address, shipping.city, shipping.state].filter(Boolean).join(', ') + ` ${shipping.zip}`,
+        documentId: shipping.documentId,
+        address: [
+          [shipping.address, shipping.city, shipping.state].filter(Boolean).join(', '),
+          shipping.zip,
+        ]
+          .filter(Boolean)
+          .join(' '),
       },
       actor,
     );

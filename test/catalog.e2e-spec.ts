@@ -35,6 +35,10 @@ describe('Catalog', () => {
         ['M', 'Hombre'],
         ['F', 'Mujer'],
       ]);
+      const agencies = await ctx.http().get('/api/reference-data/mrw-agencies').expect(200);
+      expect(agencies.body).toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: '0101000', state: 'Distrito Capital' })]),
+      );
 
       const featured = await ctx.http().get('/api/categories/featured?limit=2').expect(200);
       expect(featured.body).toHaveLength(2);

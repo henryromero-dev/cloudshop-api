@@ -12,6 +12,7 @@ import {
   BinancePayGateway,
 } from '../../src/modules/orders/domain/binance-pay-gateway.js';
 import { ExchangeRate, ExchangeRateGateway } from '../../src/modules/orders/domain/exchange-rate.js';
+import { MrwAgency, MrwAgencyGateway } from '../../src/modules/reference-data/domain/mrw-agency.js';
 import {
   CapturedPayment,
   CreatedPayment,
@@ -160,6 +161,17 @@ export class FakeMailer extends Mailer {
   }
 }
 
+export class FakeMrwAgencyGateway extends MrwAgencyGateway {
+  public agencies: MrwAgency[] = [
+    { id: 1, code: '0101000', name: 'LOS CAOBOS', address: 'AV LIBERTADOR QUINTA MRW', state: 'Distrito Capital' },
+    { id: 2, code: '1500100', name: 'CARRIZAL', address: 'KM 21 CARRETERA PANAMERICANA', state: 'Miranda' },
+  ];
+
+  public async fetchAll(): Promise<MrwAgency[]> {
+    return this.agencies;
+  }
+}
+
 export interface TestContext {
   app: INestApplication;
   gateway: FakePaymentGateway;
@@ -178,6 +190,7 @@ export async function createTestApp(): Promise<TestContext> {
   const captcha = new FakeCaptchaVerifier();
   const textCaptcha = new FakeTextCaptcha();
   const mailer = new FakeMailer();
+  const mrwAgencies = new FakeMrwAgencyGateway();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PaymentGateway)
     .useValue(gateway)
@@ -191,6 +204,8 @@ export async function createTestApp(): Promise<TestContext> {
     .useValue(textCaptcha)
     .overrideProvider(Mailer)
     .useValue(mailer)
+    .overrideProvider(MrwAgencyGateway)
+    .useValue(mrwAgencies)
     .compile();
 
   const app = moduleRef.createNestApplication();
@@ -205,6 +220,7 @@ export const shipping = {
   firstName: 'Bea',
   lastName: 'Buyer',
   phone: '+1 555 0000',
+  documentId: 'V12345678',
   address: 'Av. Francisco de Miranda 10',
   city: 'Los Teques',
   state: 'Miranda',

@@ -27,6 +27,7 @@ export class ProfileService {
       firstName: '',
       lastName: '',
       phone: '',
+      documentId: '',
       address: '',
       city: '',
       state: '',

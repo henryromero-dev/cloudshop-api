@@ -7,11 +7,12 @@ export interface Customer extends Audit {
   lastName: string;
   email: string;
   phone: string;
+  documentId: string;
   address: string;
   loyaltyPoints: number;
 }
 
-export type CustomerInput = Pick<Customer, 'firstName' | 'lastName' | 'email' | 'phone' | 'address'>;
+export type CustomerInput = Pick<Customer, 'firstName' | 'lastName' | 'email' | 'phone' | 'documentId' | 'address'>;
 
 export abstract class CustomerRepository {
   public abstract list(request: PageRequest): Promise<Page<Customer>>;

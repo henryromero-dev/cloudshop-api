@@ -1,7 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, isEmail, IsIn, IsNumber, IsString, Matches, Max, MaxLength, Min, Validate, ValidateIf, ValidateNested, ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
 import { MAX_NOTIFICATION_EMAILS, ShippingPolicy, ShippingRate, parseEmailList } from '../domain/settings.js';
-import { VENEZUELA_BANK_CODES, VENEZUELA_MOBILE_PHONE } from '../../../common/domain/venezuela.js';
+import { VENEZUELA_BANK_CODES, VENEZUELA_DOCUMENT, VENEZUELA_MOBILE_PHONE } from '../../../common/domain/venezuela.js';
 
 @ValidatorConstraint({ name: 'emailList' })
 class EmailListConstraint implements ValidatorConstraintInterface {
@@ -47,7 +47,7 @@ export class SavePagoMovilAccountDto {
 
   @Transform(trim)
   @ValidateIf((dto: SavePagoMovilAccountDto) => !blank(dto.document))
-  @Matches(/^[VEJGPvejgp]?-?\d{5,10}$/, { message: 'document must be a cédula or RIF like V12345678' })
+  @Matches(VENEZUELA_DOCUMENT, { message: 'document must be a cédula or RIF like V12345678' })
   public document!: string | null;
 }
 

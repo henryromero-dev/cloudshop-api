@@ -169,6 +169,13 @@
       "when": 1798163862455,
       "tag": "0023_page_views_referral_code",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798165440162,
+      "tag": "0024_customer_document_id",
+      "breakpoints": true
     }
   ]
 }

@@ -17,7 +17,11 @@ const toDomain = (row: IntentRow): CheckoutIntent => ({
   status: row.status,
   items: row.items,
   promo: row.promo ?? null,
-  shipping: { ...row.shipping, state: row.shipping.state ?? '' },
+  shipping: {
+    ...row.shipping,
+    state: row.shipping.state ?? '',
+    documentId: row.shipping.documentId ?? '',
+  },
   shippingCost: row.shippingCost,
   amount: row.amount,
   currency: row.currency,

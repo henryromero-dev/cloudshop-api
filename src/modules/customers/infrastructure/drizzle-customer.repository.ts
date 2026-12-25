@@ -15,6 +15,7 @@ const toDomain = (row: CustomerRow): Customer => ({
   lastName: row.lastName,
   email: row.email,
   phone: row.phone,
+  documentId: row.documentId,
   address: row.address,
   loyaltyPoints: row.loyaltyPoints,
   createdAt: row.createdAt,

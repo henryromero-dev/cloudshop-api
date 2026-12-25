@@ -11,6 +11,7 @@ const model = (itemCount: number): OrderDocumentModel => ({
     name: 'Zoë Buyer',
     email: 'zoe@example.com',
     phone: '+1 555 0000',
+    documentId: 'V12345678',
   },
   shipTo: ['Zoë Buyer', '1 Main St', '73301 Austin', 'US'],
   payment: { method: 'PayPal', details: ['Transaction TX-123'] },
@@ -53,7 +54,7 @@ describe('PdfkitOrderDocumentRenderer', () => {
   it('survives characters the standard fonts cannot draw', async () => {
     const pdf = await renderer.render({
       ...model(1),
-      customer: { name: '山田 太郎 🚀', email: 'x@y.z', phone: '1' },
+      customer: { name: '山田 太郎 🚀', email: 'x@y.z', phone: '1', documentId: 'V12345678' },
     });
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   });

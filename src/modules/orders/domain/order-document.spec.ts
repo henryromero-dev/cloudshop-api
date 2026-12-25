@@ -35,6 +35,7 @@ const order = (overrides: Partial<Order> = {}): Order => ({
       firstName: 'Bea',
       lastName: 'Buyer',
       phone: '+1 555 0000',
+      documentId: 'V12345678',
       address: 'Av. Principal 1',
       city: 'Caracas',
       state: 'Distrito Capital',
@@ -73,6 +74,7 @@ describe('buildOrderDocument', () => {
         name: 'Bea Buyer',
         email: 'bea@example.com',
         phone: '+1 555 0000',
+        documentId: 'V12345678',
       },
       shipTo: ['Bea Buyer', 'Av. Principal 1', 'Caracas, Distrito Capital 1010', 'VE'],
       payment: {

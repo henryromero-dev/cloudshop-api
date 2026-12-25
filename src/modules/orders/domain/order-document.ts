@@ -13,7 +13,7 @@ export interface OrderDocumentModel {
   orderNumber: string;
   issuedAt: string;
   status: string;
-  customer: { name: string; email: string; phone: string };
+  customer: { name: string; email: string; phone: string; documentId: string };
   shipTo: string[];
   payment: { method: string; details: string[] };
   items: {
@@ -31,7 +31,7 @@ export interface OrderDocumentModel {
 export interface OrderDocumentContext {
   order: Order;
   /** Used when the order has no shipping snapshot (orders created in the back office). */
-  fallbackCustomer: { name: string; email: string; phone: string } | null;
+  fallbackCustomer: { name: string; email: string; phone: string; documentId?: string } | null;
   currency: string;
 }
 
@@ -116,8 +116,16 @@ export function buildOrderDocument(
         name: `${details.firstName} ${details.lastName}`,
         email: details.email,
         phone: details.phone,
+        documentId: details.documentId ?? '',
       }
-    : (context.fallbackCustomer ?? { name: '-', email: '-', phone: '-' });
+    : context.fallbackCustomer
+      ? {
+          name: context.fallbackCustomer.name,
+          email: context.fallbackCustomer.email,
+          phone: context.fallbackCustomer.phone,
+          documentId: context.fallbackCustomer.documentId ?? '',
+        }
+      : { name: '-', email: '-', phone: '-', documentId: '' };
 
   const totals: OrderDocumentModel['totals'] = [
     { label: 'Subtotal', value: money.format(order.subtotal), emphasis: false },
