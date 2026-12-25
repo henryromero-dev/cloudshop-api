@@ -86,9 +86,26 @@ describe('buildQuote', () => {
     const quote = buildQuote([line(80, 1)], [item(1)], flat, 'USD');
     expect(quote).toMatchObject({
       itemTotal: 80,
+      promoDiscount: 0,
+      promo: null,
       shippingCost: 0,
       total: 80,
       currency: 'USD',
+    });
+  });
+
+  it('subtracts promo discount before evaluating free shipping and keeps exact cents', () => {
+    const quote = buildQuote([line(80, 1)], [item(1)], flat, 'USD', {
+      code: 'SAVE10',
+      discountType: 'percentage',
+      discountValue: 10,
+      discountAmount: 8,
+    });
+    expect(quote).toMatchObject({
+      itemTotal: 80,
+      promoDiscount: 8,
+      shippingCost: 5.99,
+      total: 77.99,
     });
   });
 });

@@ -71,6 +71,23 @@ export const intentStatus = pgEnum('checkout_intent_status', [
   'completed',
   'failed',
 ]);
+export const promoDiscountType = pgEnum('promo_discount_type', [
+  'percentage',
+  'fixed',
+]);
+export const redemptionStatus = pgEnum('redemption_status', [
+  'none',
+  'pending',
+  'approved',
+  'paid',
+  'cancelled',
+]);
+export const payoutMethod = pgEnum('payout_method', [
+  'pago_movil',
+  'binance',
+  'paypal',
+  'other',
+]);
 
 export const orderNumberSeq = pgSequence('order_number_seq', {
   startWith: 1001,
@@ -339,6 +356,11 @@ export const orders = pgTable(
     status: orderStatus('status').notNull().default('pending'),
     subtotal: money('subtotal').notNull().default(0),
     discount: money('discount').notNull().default(0),
+    promoCodeId: uuid('promo_code_id').references(() => promoCodes.id, {
+      onDelete: 'set null',
+    }),
+    promoCode: varchar('promo_code', { length: 32 }),
+    promoDiscount: money('promo_discount').notNull().default(0),
     tax: money('tax').notNull().default(0),
     shippingCost: money('shipping_cost').notNull().default(0),
     total: money('total').notNull().default(0),
@@ -364,6 +386,7 @@ export const orders = pgTable(
     index('orders_customer_idx').on(table.customerId),
     index('orders_user_idx').on(table.userId),
     index('orders_created_at_idx').on(table.createdAt),
+    check('orders_promo_discount_non_negative', sql`${table.promoDiscount} >= 0`),
   ],
 );
 
@@ -442,6 +465,17 @@ export interface IntentItemJson {
   image?: string;
 }
 
+export interface IntentPromoJson {
+  promoCodeId: string;
+  code: string;
+  discountType: 'percentage' | 'fixed';
+  discountValue: number;
+  maxDiscount: number | null;
+  discountAmount: number;
+  promoterId: string | null;
+  commissionRate: number;
+}
+
 export interface ReviewVariantJson {
   color: string | null;
   colorHex: string | null;
@@ -513,6 +547,7 @@ export const checkoutIntents = pgTable(
       .unique(),
     status: intentStatus('status').notNull().default('created'),
     items: jsonb('items').$type<IntentItemJson[]>().notNull(),
+    promo: jsonb('promo').$type<IntentPromoJson>(),
     shipping: jsonb('shipping').$type<ShippingDetailsJson>().notNull(),
     shippingCost: money('shipping_cost').notNull(),
     amount: money('amount').notNull(),
@@ -530,6 +565,182 @@ export const checkoutIntents = pgTable(
   (table) => [
     index('checkout_intents_status_idx').on(table.status),
     index('checkout_intents_user_idx').on(table.userId),
+  ],
+);
+
+/* ------------------------------ promotions ------------------------------ */
+
+export const promoters = pgTable(
+  'promoters',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: varchar('name', { length: 120 }).notNull(),
+    email: varchar('email', { length: 254 }).notNull(),
+    userId: uuid('user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    defaultCommissionRate: percent('default_commission_rate')
+      .notNull()
+      .default(10),
+    payoutMethod: payoutMethod('payout_method'),
+    payoutDetails: text('payout_details').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    active: boolean('active').notNull().default(true),
+    ...audit,
+    ...softDelete,
+  },
+  (table) => [
+    uniqueIndex('promoters_email_lower_uq')
+      .on(sql`lower(${table.email})`)
+      .where(sql`${table.deletedAt} is null`),
+    uniqueIndex('promoters_user_uq')
+      .on(table.userId)
+      .where(sql`${table.deletedAt} is null and ${table.userId} is not null`),
+    check(
+      'promoters_commission_range',
+      sql`${table.defaultCommissionRate} between 0 and 100`,
+    ),
+  ],
+);
+
+export const promoCodes = pgTable(
+  'promo_codes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    code: varchar('code', { length: 32 }).notNull(),
+    description: varchar('description', { length: 200 }).notNull().default(''),
+    promoterId: uuid('promoter_id').references(() => promoters.id, {
+      onDelete: 'set null',
+    }),
+    discountType: promoDiscountType('discount_type').notNull(),
+    discountValue: money('discount_value').notNull(),
+    maxDiscount: money('max_discount'),
+    minOrderAmount: money('min_order_amount'),
+    commissionRate: percent('commission_rate'),
+    maxUses: integer('max_uses'),
+    maxUsesPerCustomer: integer('max_uses_per_customer'),
+    usesCount: integer('uses_count').notNull().default(0),
+    startsAt: moment('starts_at'),
+    expiresAt: moment('expires_at'),
+    active: boolean('active').notNull().default(true),
+    ...audit,
+    ...softDelete,
+  },
+  (table) => [
+    uniqueIndex('promo_codes_code_upper_uq')
+      .on(sql`upper(${table.code})`)
+      .where(sql`${table.deletedAt} is null`),
+    index('promo_codes_promoter_idx').on(table.promoterId),
+    check('promo_codes_discount_value_positive', sql`${table.discountValue} > 0`),
+    check(
+      'promo_codes_percentage_cap',
+      sql`${table.discountType} <> 'percentage' or ${table.discountValue} <= 100`,
+    ),
+    check(
+      'promo_codes_max_discount_positive',
+      sql`${table.maxDiscount} is null or ${table.maxDiscount} > 0`,
+    ),
+    check(
+      'promo_codes_min_order_non_negative',
+      sql`${table.minOrderAmount} is null or ${table.minOrderAmount} >= 0`,
+    ),
+    check(
+      'promo_codes_commission_range',
+      sql`${table.commissionRate} is null or ${table.commissionRate} between 0 and 100`,
+    ),
+    check(
+      'promo_codes_max_uses_positive',
+      sql`${table.maxUses} is null or ${table.maxUses} > 0`,
+    ),
+    check(
+      'promo_codes_max_uses_per_customer_positive',
+      sql`${table.maxUsesPerCustomer} is null or ${table.maxUsesPerCustomer} > 0`,
+    ),
+    check('promo_codes_uses_count_non_negative', sql`${table.usesCount} >= 0`),
+  ],
+);
+
+export const promoterPayouts = pgTable(
+  'promoter_payouts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    promoterId: uuid('promoter_id')
+      .notNull()
+      .references(() => promoters.id, { onDelete: 'restrict' }),
+    amount: money('amount').notNull(),
+    method: payoutMethod('method').notNull(),
+    reference: varchar('reference', { length: 120 }).notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    paidAt: moment('paid_at').notNull().defaultNow(),
+    ...audit,
+  },
+  (table) => [
+    index('promoter_payouts_promoter_idx').on(table.promoterId, table.paidAt),
+    check('promoter_payouts_amount_positive', sql`${table.amount} > 0`),
+  ],
+);
+
+export const promoRedemptions = pgTable(
+  'promo_redemptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    promoCodeId: uuid('promo_code_id')
+      .notNull()
+      .references(() => promoCodes.id, { onDelete: 'restrict' }),
+    promoterId: uuid('promoter_id').references(() => promoters.id, {
+      onDelete: 'set null',
+    }),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    customerEmail: varchar('customer_email', { length: 254 }).notNull(),
+    codeSnapshot: varchar('code_snapshot', { length: 32 }).notNull(),
+    discountType: promoDiscountType('discount_type').notNull(),
+    discountValue: money('discount_value').notNull(),
+    maxDiscount: money('max_discount'),
+    discountAmount: money('discount_amount').notNull(),
+    commissionableAmount: money('commissionable_amount').notNull(),
+    commissionRate: percent('commission_rate').notNull().default(0),
+    commissionAmount: money('commission_amount').notNull().default(0),
+    status: redemptionStatus('status').notNull().default('pending'),
+    statusReason: varchar('status_reason', { length: 240 }).notNull().default(''),
+    approvedAt: moment('approved_at'),
+    paidAt: moment('paid_at'),
+    cancelledAt: moment('cancelled_at'),
+    payoutId: uuid('payout_id').references(() => promoterPayouts.id, {
+      onDelete: 'set null',
+    }),
+    ...audit,
+  },
+  (table) => [
+    uniqueIndex('promo_redemptions_order_uq').on(table.orderId),
+    index('promo_redemptions_code_idx').on(table.promoCodeId, table.createdAt),
+    index('promo_redemptions_promoter_idx').on(
+      table.promoterId,
+      table.status,
+      table.createdAt,
+    ),
+    index('promo_redemptions_customer_email_idx').on(
+      table.promoCodeId,
+      sql`lower(${table.customerEmail})`,
+    ),
+    index('promo_redemptions_user_idx').on(table.promoCodeId, table.userId),
+    index('promo_redemptions_payout_idx').on(table.payoutId),
+    check(
+      'promo_redemptions_amounts_non_negative',
+      sql`${table.discountAmount} >= 0 and ${table.commissionableAmount} >= 0 and ${table.commissionAmount} >= 0`,
+    ),
+    check(
+      'promo_redemptions_commission_range',
+      sql`${table.commissionRate} between 0 and 100`,
+    ),
+    check(
+      'promo_redemptions_paid_requires_payout',
+      sql`${table.status} <> 'paid' or ${table.payoutId} is not null`,
+    ),
   ],
 );
 

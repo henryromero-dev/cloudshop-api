@@ -18,6 +18,7 @@ import {
   CartItem,
   CheckoutConfig,
   CheckoutIntent,
+  CheckoutIntentPromo,
   Quote,
   QuoteLine,
 } from '../domain/checkout.js';
@@ -88,8 +89,12 @@ export class CheckoutService {
     };
   }
 
-  public quote(items: CartItem[]): Promise<Quote> {
-    return this.quotes.quote(items);
+  public quote(
+    items: CartItem[],
+    promoCode?: string,
+    user?: AuthenticatedUser,
+  ): Promise<Quote> {
+    return this.quotes.quote(items, { promoCode, userId: user?.id });
   }
 
   /** "Contact to pay": the order is saved as pending and the store reaches out to agree the payment. */
@@ -98,11 +103,19 @@ export class CheckoutService {
       items: CartItem[];
       shipping: ShippingDetails;
       contactChannel: ContactChannel;
+      promoCode?: string;
     },
     user?: AuthenticatedUser,
   ): Promise<Order> {
     await this.requireOpen(user);
-    const quote = await this.quotes.quote(command.items);
+    const { quote, appliedPromo } = await this.quotes.quoteWithPromo(
+      command.items,
+      {
+        promoCode: command.promoCode,
+        userId: user?.id,
+        customerEmail: command.shipping.email,
+      },
+    );
     return this.placement.place({
       lines: quote.lines,
       shippingCost: quote.shippingCost,
@@ -116,6 +129,8 @@ export class CheckoutService {
       status: OrderStatus.Pending,
       userId: user?.id ?? null,
       actor: user?.username ?? STOREFRONT_ACTOR,
+      promo: appliedPromo,
+      enforcePromoLimit: true,
       // Nothing is paid yet: the units are taken from stock when the admin takes the order in the back office.
       reserveStock: false,
     });
@@ -129,6 +144,7 @@ export class CheckoutService {
       reference: string;
       bankCode: string;
       phone: string;
+      promoCode?: string;
     },
     user?: AuthenticatedUser,
   ): Promise<Order> {
@@ -137,7 +153,20 @@ export class CheckoutService {
     if (!pagoMovil) {
       throw new PaymentNotConfiguredError();
     }
-    const quote = await this.quotes.quote(command.items);
+    const { quote, appliedPromo } = await this.quotes.quoteWithPromo(
+      command.items,
+      {
+        promoCode: command.promoCode,
+        userId: user?.id,
+        customerEmail: command.shipping.email,
+      },
+    );
+    if (toCents(quote.total) <= 0) {
+      throw new BusinessRuleError(
+        'Orders with zero total cannot be paid with Pago Móvil',
+        'zero_total_not_payable',
+      );
+    }
     return this.placement.place({
       lines: quote.lines,
       shippingCost: quote.shippingCost,
@@ -158,6 +187,8 @@ export class CheckoutService {
       status: OrderStatus.Pending,
       userId: user?.id ?? null,
       actor: user?.username ?? STOREFRONT_ACTOR,
+      promo: appliedPromo,
+      enforcePromoLimit: true,
       // Nothing is confirmed yet: like "contact to pay", the stock is taken when the admin marks the order paid.
       reserveStock: false,
     });
@@ -165,11 +196,24 @@ export class CheckoutService {
 
   /** Step 1 of PayPal: price the cart server-side and open a PayPal order for exactly that amount. */
   public async createPaypalPayment(
-    command: { items: CartItem[]; shipping: ShippingDetails },
+    command: { items: CartItem[]; shipping: ShippingDetails; promoCode?: string },
     user?: AuthenticatedUser,
   ): Promise<PaypalPaymentCreated> {
     await this.requireOpen(user);
-    const quote = await this.quotes.quote(command.items);
+    const { quote, appliedPromo } = await this.quotes.quoteWithPromo(
+      command.items,
+      {
+        promoCode: command.promoCode,
+        userId: user?.id,
+        customerEmail: command.shipping.email,
+      },
+    );
+    if (toCents(quote.total) <= 0) {
+      throw new BusinessRuleError(
+        'Orders with zero total cannot be paid with PayPal',
+        'zero_total_not_payable',
+      );
+    }
     const payment = await this.gateway.createPayment({
       reference: randomUUID(),
       currency: quote.currency,
@@ -181,6 +225,7 @@ export class CheckoutService {
         quantity: line.quantity,
       })),
       itemTotal: quote.itemTotal,
+      discount: quote.promoDiscount,
       shippingCost: quote.shippingCost,
       total: quote.total,
     });
@@ -189,6 +234,7 @@ export class CheckoutService {
       'paypal',
       payment.providerOrderId,
       quote,
+      appliedPromo,
       command.shipping,
       quote.currency,
       user,
@@ -205,7 +251,7 @@ export class CheckoutService {
    * the page where the customer pays. The amount is the dollar total charged in a dollar-pegged coin (USDT).
    */
   public async createBinancePayment(
-    command: { items: CartItem[]; shipping: ShippingDetails },
+    command: { items: CartItem[]; shipping: ShippingDetails; promoCode?: string },
     storefront: {
       returnUrl: (reference: string) => string;
       cancelUrl: string;
@@ -218,7 +264,20 @@ export class CheckoutService {
     if (!this.binance.enabled) {
       throw new PaymentNotConfiguredError();
     }
-    const quote = await this.quotes.quote(command.items);
+    const { quote, appliedPromo } = await this.quotes.quoteWithPromo(
+      command.items,
+      {
+        promoCode: command.promoCode,
+        userId: user?.id,
+        customerEmail: command.shipping.email,
+      },
+    );
+    if (toCents(quote.total) <= 0) {
+      throw new BusinessRuleError(
+        'Orders with zero total cannot be paid with Binance Pay',
+        'zero_total_not_payable',
+      );
+    }
     const reference = randomUUID().replaceAll('-', '');
     const checkout = await this.binance.createOrder({
       merchantTradeNo: reference,
@@ -233,6 +292,7 @@ export class CheckoutService {
       'binance',
       reference,
       quote,
+      appliedPromo,
       command.shipping,
       storefront.currency,
       user,
@@ -335,6 +395,7 @@ export class CheckoutService {
     provider: 'paypal' | 'binance',
     providerOrderId: string,
     quote: Quote,
+    promo: CheckoutIntentPromo | null,
     shipping: ShippingDetails,
     currency: string,
     user?: AuthenticatedUser,
@@ -351,6 +412,7 @@ export class CheckoutService {
         sku: line.sku,
         image: line.image,
       })),
+      promo,
       shipping,
       shippingCost: quote.shippingCost,
       amount: quote.total,
@@ -493,6 +555,8 @@ export class CheckoutService {
       payment,
       userId: intent.userId,
       actor: user?.username ?? STOREFRONT_ACTOR,
+      promo: intent.promo,
+      enforcePromoLimit: false,
     };
     const complete = (order: Order) =>
       this.intents.complete(intent.id, order.id);

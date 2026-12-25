@@ -77,6 +77,9 @@ export class PaypalPaymentGateway extends PaymentGateway {
               breakdown: {
                 item_total: amount(request.itemTotal),
                 shipping: amount(request.shippingCost),
+                ...(request.discount && request.discount > 0
+                  ? { discount: amount(request.discount) }
+                  : {}),
               },
             },
             items: request.items.map((item) => ({

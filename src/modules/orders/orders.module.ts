@@ -5,6 +5,7 @@ import { CatalogModule } from '../catalog/catalog.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { CustomersModule } from '../customers/customers.module.js';
 import { MailModule } from '../mail/mail.module.js';
+import { PromotionsModule } from '../promotions/promotions.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { CheckoutService } from './application/checkout.service.js';
 import { OrderChatNotificationsService } from './application/order-chat-notifications.service.js';
@@ -49,7 +50,7 @@ import {
 } from './presentation/orders.controller.js';
 
 @Module({
-  imports: [CatalogModule, CustomersModule, MediaModule, MailModule, SettingsModule],
+  imports: [CatalogModule, CustomersModule, MediaModule, MailModule, PromotionsModule, SettingsModule],
   controllers: [
     CheckoutController,
     MyOrdersController,

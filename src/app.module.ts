@@ -18,6 +18,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
+import { PromotionsModule } from './modules/promotions/promotions.module.js';
 import { WishlistModule } from './modules/wishlist/wishlist.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { ReferenceDataModule } from './modules/reference-data/reference-data.module.js';
@@ -43,6 +44,7 @@ import { ReferenceDataModule } from './modules/reference-data/reference-data.mod
     ReviewsModule,
     WishlistModule,
     CustomersModule,
+    PromotionsModule,
     OrdersModule,
     ProfileModule,
     DashboardModule,

@@ -155,6 +155,13 @@
       "when": 1797082734352,
       "tag": "0021_envio_gratis_producto",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798155286386,
+      "tag": "0022_promo_codes_promoters",
+      "breakpoints": true
     }
   ]
 }

@@ -49,8 +49,11 @@ export class CheckoutController {
   /** Prices a cart: unit prices, shipping and total, decided by the server. */
   @HttpCode(HttpStatus.OK)
   @Post('quote')
-  public quote(@Body() body: QuoteRequestDto) {
-    return this.checkout.quote(body.items);
+  public quote(
+    @Body() body: QuoteRequestDto,
+    @CurrentUser() user?: AuthenticatedUser,
+  ) {
+    return this.checkout.quote(body.items, body.promoCode, user);
   }
 
   /** "Contact to pay" order: saved as pending, the store contacts the customer. */

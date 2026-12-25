@@ -46,12 +46,33 @@ export interface QuoteLine {
   quantity: number;
 }
 
+export interface QuotePromo {
+  code: string;
+  description?: string;
+  discountType: 'percentage' | 'fixed';
+  discountValue: number;
+  discountAmount: number;
+}
+
 export interface Quote {
   lines: QuoteLine[];
   itemTotal: number;
+  promoDiscount: number;
+  promo: QuotePromo | null;
   shippingCost: number;
   total: number;
   currency: string;
+}
+
+export interface CheckoutIntentPromo {
+  promoCodeId: string;
+  code: string;
+  discountType: 'percentage' | 'fixed';
+  discountValue: number;
+  maxDiscount: number | null;
+  discountAmount: number;
+  promoterId: string | null;
+  commissionRate: number;
 }
 
 export interface CheckoutIntentItem {
@@ -73,6 +94,7 @@ export interface CheckoutIntent {
   providerOrderId: string;
   status: CheckoutIntentStatus;
   items: CheckoutIntentItem[];
+  promo: CheckoutIntentPromo | null;
   shipping: CustomerDetails;
   shippingCost: number;
   amount: number;
@@ -120,26 +142,33 @@ export function calculateShipping(
 }
 
 /**
- * Sums a quote in integer cents so `itemTotal + shippingCost === total` holds exactly (PayPal validates it strictly).
+ * Sums a quote in integer cents so `itemTotal - promoDiscount + shippingCost === total` holds exactly (PayPal validates it strictly).
  */
 export function buildQuote(
   lines: QuoteLine[],
   parcel: ParcelItem[],
   shipping: ShippingPolicy,
   currency: string,
+  promo: QuotePromo | null = null,
 ): Quote {
   const itemCents = lines.reduce(
     (acc, line) => acc + toCents(line.unitPrice) * line.quantity,
     0,
   );
+  const promoDiscountCents = promo
+    ? Math.max(0, Math.min(toCents(promo.discountAmount), itemCents))
+    : 0;
+  const netItemCents = itemCents - promoDiscountCents;
   const shippingCents = toCents(
-    calculateShipping(fromCents(itemCents), parcel, shipping),
+    calculateShipping(fromCents(netItemCents), parcel, shipping),
   );
   return {
     lines,
     itemTotal: fromCents(itemCents),
+    promoDiscount: fromCents(promoDiscountCents),
+    promo: promo ? { ...promo, discountAmount: fromCents(promoDiscountCents) } : null,
     shippingCost: fromCents(shippingCents),
-    total: fromCents(itemCents + shippingCents),
+    total: fromCents(netItemCents + shippingCents),
     currency,
   };
 }

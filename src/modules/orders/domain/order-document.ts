@@ -129,6 +129,13 @@ export function buildOrderDocument(
       emphasis: false,
     });
   }
+  if (order.promo && toCents(order.promo.discount) > 0) {
+    totals.push({
+      label: `Promo (${order.promo.code})`,
+      value: `-${money.format(order.promo.discount)}`,
+      emphasis: false,
+    });
+  }
   if (toCents(order.tax) > 0) {
     totals.push({
       label: 'Tax',

@@ -13,6 +13,7 @@ const order = (overrides: Partial<Order> = {}): Order => ({
   ],
   subtotal: 88,
   discount: 0,
+  promo: null,
   tax: 0,
   total: 93.99,
   shipping: {

@@ -53,6 +53,13 @@ const toDomain = (row: OrderAggregate): Order => ({
   })),
   subtotal: row.subtotal,
   discount: row.discount,
+  promo: row.promoCode
+    ? {
+        codeId: row.promoCodeId,
+        code: row.promoCode,
+        discount: row.promoDiscount,
+      }
+    : null,
   tax: row.tax,
   total: row.total,
   shipping: row.shipping
@@ -162,6 +169,9 @@ export class DrizzleOrderRepository extends OrderRepository {
           status: order.status,
           subtotal: order.subtotal,
           discount: order.discount,
+          promoCodeId: order.promo?.codeId ?? null,
+          promoCode: order.promo?.code ?? null,
+          promoDiscount: order.promo?.discount ?? 0,
           tax: order.tax,
           total: order.total,
           shippingCost: order.shipping?.cost ?? 0,
@@ -199,6 +209,9 @@ export class DrizzleOrderRepository extends OrderRepository {
           status: update.status,
           subtotal: update.subtotal,
           discount: update.discount,
+          ...(update.promoDiscount !== undefined
+            ? { promoDiscount: update.promoDiscount }
+            : {}),
           tax: update.tax,
           total: update.total,
           stockReserved: update.stockReserved,

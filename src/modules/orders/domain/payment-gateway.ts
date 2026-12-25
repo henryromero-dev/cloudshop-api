@@ -5,6 +5,7 @@ export interface PaymentRequest {
   description: string;
   items: { name: string; sku: string; unitPrice: number; quantity: number }[];
   itemTotal: number;
+  discount?: number;
   shippingCost: number;
   total: number;
 }

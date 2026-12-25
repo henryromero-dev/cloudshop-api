@@ -7,6 +7,7 @@ import {
   ProductRepository,
   PurchasableVariant,
 } from '../../catalog/domain/product.js';
+import { PromotionsService } from '../../promotions/application/promotions.service.js';
 import { CheckoutPolicy } from '../domain/checkout.js';
 import { SettingsService } from '../../settings/application/settings.service.js';
 import { QuoteService } from './quote.service.js';
@@ -36,7 +37,10 @@ const variant = (
   ...overrides,
 });
 
-const serviceWith = (variants: PurchasableVariant[]) => {
+const serviceWith = (
+  variants: PurchasableVariant[],
+  promotions?: PromotionsService,
+) => {
   const catalog = {
     findPurchasableVariants: async (ids: string[]) =>
       variants.filter((item) => ids.includes(item.variantId)),
@@ -49,7 +53,7 @@ const serviceWith = (variants: PurchasableVariant[]) => {
       freeFrom: 75,
     }),
   } as unknown as SettingsService;
-  return new QuoteService(catalog, policy, settings);
+  return new QuoteService(catalog, policy, settings, promotions);
 };
 
 describe('QuoteService', () => {
@@ -125,5 +129,36 @@ describe('QuoteService', () => {
     await expect(
       service.quote([{ variantId: 'v-1', quantity: 51 }]),
     ).rejects.toMatchObject({ code: 'quantity_too_high' });
+  });
+
+  it('applies a validated promo code and evaluates free shipping on the net item total', async () => {
+    const promotions = {
+      evaluateForCheckout: async () => ({
+        promoCodeId: 'pc-1',
+        code: 'MARIA10',
+        discountType: 'percentage',
+        discountValue: 10,
+        maxDiscount: null,
+        discountAmount: 8,
+        promoterId: 'pr-1',
+        commissionRate: 15,
+      }),
+    } as unknown as PromotionsService;
+    const service = serviceWith(
+      [variant({ price: 80, tax: 0, weight: 0.5 })],
+      promotions,
+    );
+
+    const quote = await service.quote([{ variantId: 'v-1', quantity: 1 }], {
+      promoCode: 'MARIA10',
+    });
+
+    expect(quote).toMatchObject({
+      itemTotal: 80,
+      promoDiscount: 8,
+      shippingCost: 4,
+      total: 76,
+      promo: { code: 'MARIA10', discountAmount: 8 },
+    });
   });
 });

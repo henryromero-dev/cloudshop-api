@@ -25,6 +25,7 @@ const order = (overrides: Partial<Order> = {}): Order => ({
   ],
   subtotal: 88,
   discount: 0,
+  promo: null,
   tax: 0,
   total: 93.99,
   shipping: {
@@ -171,5 +172,23 @@ describe('buildOrderDocument', () => {
       fallbackCustomer: null,
     });
     expect(model.items[0].unitPrice).toBe('€44.00');
+  });
+
+  it('prints the applied promo code as its own total row', () => {
+    const model = buildOrderDocument({
+      order: order({
+        promo: { codeId: 'pc-1', code: 'MARIA10', discount: 8.8 },
+        total: 85.19,
+      }),
+      currency: 'USD',
+      fallbackCustomer: null,
+    });
+
+    expect(model.totals.map((row) => [row.label, row.value])).toEqual([
+      ['Subtotal', '$88.00'],
+      ['Promo (MARIA10)', '-$8.80'],
+      ['Shipping', '$5.99'],
+      ['Total', '$85.19'],
+    ]);
   });
 });

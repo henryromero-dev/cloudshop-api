@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { roundMoney } from '../../../common/domain/money.js';
+import { fromCents, roundMoney, toCents } from '../../../common/domain/money.js';
 import { UnitOfWork } from '../../../common/domain/unit-of-work.js';
 import { ProductRepository } from '../../catalog/domain/product.js';
 import { CustomerRepository } from '../../customers/domain/customer.js';
+import { PromotionsService } from '../../promotions/application/promotions.service.js';
+import { AppliedPromoSnapshot } from '../../promotions/domain/promotion.js';
 import { QuoteLine } from '../domain/checkout.js';
 import { OrderDocumentsService } from './order-documents.service.js';
 import { OrderNotificationsService } from './order-notifications.service.js';
@@ -24,6 +26,8 @@ export interface PlaceOrderInput {
   status: OrderStatus;
   userId: string | null;
   actor: string;
+  promo?: AppliedPromoSnapshot | null;
+  enforcePromoLimit?: boolean;
   /**
    * When false the stock is left untouched: "contact to pay" orders only take stock once the admin takes them,
    * and a captured payment whose stock ran out waits for the store to handle it.
@@ -44,6 +48,7 @@ export class OrderPlacementService {
     private readonly products: ProductRepository,
     private readonly documents: OrderDocumentsService,
     private readonly notifications: OrderNotificationsService,
+    private readonly promotions: PromotionsService,
   ) {}
 
   public async place(
@@ -73,19 +78,41 @@ export class OrderPlacementService {
         total: roundMoney(line.unitPrice * line.quantity),
       }));
 
+      const promoDiscount = input.promo?.discountAmount ?? 0;
+      const itemTotal = fromCents(
+        items.reduce((acc, item) => acc + toCents(item.price) * item.quantity, 0),
+      );
       const order = await this.orders.create(
         {
           customerId: customer.id,
           userId: input.userId,
           status: input.status,
           items,
-          ...calculateOrderTotals(items, input.shippingCost),
+          ...calculateOrderTotals(items, input.shippingCost, promoDiscount),
+          promo: input.promo
+            ? {
+                codeId: input.promo.promoCodeId,
+                code: input.promo.code,
+                discount: promoDiscount,
+              }
+            : null,
           shipping: { cost: input.shippingCost, details: input.shipping },
           payment: input.payment,
           stockReserved: input.reserveStock,
         },
         input.actor,
       );
+      if (input.promo) {
+        await this.promotions.recordRedemption({
+          snapshot: input.promo,
+          orderId: order.id,
+          itemTotal,
+          userId: input.userId,
+          customerEmail: input.shipping.email,
+          actor: input.actor,
+          enforceLimit: input.enforcePromoLimit ?? true,
+        });
+      }
       await onPlaced?.(order);
       return order;
     });

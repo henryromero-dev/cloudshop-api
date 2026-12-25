@@ -36,6 +36,14 @@ export class QuoteRequestDto {
   @ValidateNested({ each: true })
   @Type(() => CartItemDto)
   public items!: CartItemDto[];
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(32)
+  public promoCode?: string;
 }
 
 export class ContactOrderRequestDto extends QuoteRequestDto {

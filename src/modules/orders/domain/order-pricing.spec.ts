@@ -43,4 +43,15 @@ describe('order pricing', () => {
       total: 0,
     });
   });
+
+  it('subtracts order-level promo discount without changing item discounts', () => {
+    const totals = calculateOrderTotals([item()], 5.99, 18);
+
+    expect(totals).toEqual({
+      subtotal: 200,
+      discount: 20,
+      tax: 18,
+      total: 185.99,
+    });
+  });
 });

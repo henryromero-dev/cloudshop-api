@@ -7,6 +7,7 @@ import {
 } from '../../../common/errors/domain.errors.js';
 import { ProductRepository } from '../../catalog/domain/product.js';
 import { CustomerRepository } from '../../customers/domain/customer.js';
+import { PromotionsService } from '../../promotions/application/promotions.service.js';
 import {
   NewOrderItem,
   Order,
@@ -56,6 +57,7 @@ export class OrdersAdminService {
     private readonly chat: OrderChatService,
     private readonly messages: OrderMessageRepository,
     private readonly unitOfWork: UnitOfWork,
+    private readonly promotions: PromotionsService,
   ) {}
 
   public async listPage(request: PageRequest): Promise<Page<AdminOrderSummary>> {
@@ -131,32 +133,55 @@ export class OrdersAdminService {
     // Stock follows the order. A storefront order ("contact to pay") holds no stock while it is pending: the units are
     // taken when the admin takes it (moves it out of pending), and given back if it is cancelled afterwards.
     // Orders made in the back office never touch stock.
+    const editedItems = linesChanged(current.items, items);
     const holdsBefore = current.stockReserved;
     const holdsAfter =
       current.payment !== null &&
       command.status !== OrderStatus.Cancelled &&
       (holdsBefore || command.status !== OrderStatus.Pending);
     const updated = await this.unitOfWork.run(async () => {
-      if (holdsBefore && (!holdsAfter || linesChanged(current.items, items))) {
+      if (holdsBefore && (!holdsAfter || editedItems)) {
         await this.products.incrementStock(stockLines(current.items));
       }
-      if (holdsAfter && (!holdsBefore || linesChanged(current.items, items))) {
+      if (holdsAfter && (!holdsBefore || editedItems)) {
         // Throws InsufficientStockError (and rolls everything back) when the units are no longer there.
         await this.products.decrementStock(stockLines(items), {
           sellableOnly: false,
         });
       }
-      return this.orders.update(
+      let promoDiscount = current.promo?.discount ?? 0;
+      if (current.promo && editedItems) {
+        const netItems = calculateOrderTotals(items).total;
+        promoDiscount = await this.promotions.recalculateForPendingOrder(
+          id,
+          netItems,
+          actor,
+        );
+      }
+      const saved = await this.orders.update(
         id,
         {
           customerId: command.customerId,
           status: command.status,
           items,
-          ...calculateOrderTotals(items, current.shipping?.cost ?? 0),
+          ...calculateOrderTotals(
+            items,
+            current.shipping?.cost ?? 0,
+            promoDiscount,
+          ),
+          promoDiscount,
           stockReserved: holdsAfter,
         },
         actor,
       );
+      if (saved && saved.status !== current.status) {
+        if (saved.status === OrderStatus.Delivered) {
+          await this.promotions.approveForOrder(id, actor);
+        } else if (saved.status === OrderStatus.Cancelled) {
+          await this.promotions.cancelForOrder(id, actor);
+        }
+      }
+      return saved;
     });
     if (!updated) {
       throw new EntityNotFoundError('Order', id);

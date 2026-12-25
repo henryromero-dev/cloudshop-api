@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { AuthenticatedUser } from '../../../common/auth/roles.js';
+import { UnitOfWork } from '../../../common/domain/unit-of-work.js';
 import { BusinessRuleError, EntityNotFoundError } from '../../../common/errors/domain.errors.js';
+import { PromotionsService } from '../../promotions/application/promotions.service.js';
 import { Order, OrderRepository, OrderStatus } from '../domain/order.js';
 import { OrderChatService } from './order-chat.service.js';
 import { OrderDocumentsService } from './order-documents.service.js';
@@ -12,6 +14,8 @@ export class OrderReceiptService {
     private readonly orders: OrderRepository,
     private readonly documents: OrderDocumentsService,
     private readonly chat: OrderChatService,
+    private readonly unitOfWork?: UnitOfWork,
+    private readonly promotions?: PromotionsService,
   ) {}
 
   /**
@@ -29,7 +33,16 @@ export class OrderReceiptService {
     if (order.status !== OrderStatus.Shipped) {
       throw new BusinessRuleError('Only an order that was shipped can be marked as received', 'order_not_shipped');
     }
-    const changed = await this.orders.markDelivered(order.id, user.username);
+    const transition = async () => {
+      const changed = await this.orders.markDelivered(order.id, user.username);
+      if (changed && this.promotions) {
+        await this.promotions.approveForOrder(order.id, user.username);
+      }
+      return changed;
+    };
+    const changed = this.unitOfWork
+      ? await this.unitOfWork.run(transition)
+      : await transition();
     const current = await this.orders.findById(order.id);
     if (!current) {
       throw new EntityNotFoundError('Order', orderId);

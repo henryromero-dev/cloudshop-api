@@ -90,6 +90,12 @@ export interface OrderPayment {
   pagoMovil?: PagoMovilPayment;
 }
 
+export interface OrderPromo {
+  codeId: string | null;
+  code: string;
+  discount: number;
+}
+
 export interface OrderTotals {
   subtotal: number;
   discount: number;
@@ -104,6 +110,7 @@ export interface Order extends Audit, OrderTotals {
   userId: string | null;
   status: OrderStatus;
   items: OrderItem[];
+  promo: OrderPromo | null;
   shipping: OrderShipping | null;
   payment: OrderPayment | null;
   /** Whether the order is currently holding units of stock (see `OrdersAdminService.update`). */
@@ -126,6 +133,7 @@ export interface NewOrder extends OrderTotals {
   userId: string | null;
   status: OrderStatus;
   items: NewOrderItem[];
+  promo?: OrderPromo | null;
   shipping: OrderShipping | null;
   payment: OrderPayment | null;
   stockReserved: boolean;
@@ -138,6 +146,7 @@ export interface OrderUpdate extends OrderTotals {
   customerId: string | null;
   status: OrderStatus;
   items: NewOrderItem[];
+  promoDiscount?: number;
   stockReserved: boolean;
 }
 

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AuthenticatedUser } from '../../../common/auth/roles.js';
+import { UnitOfWork } from '../../../common/domain/unit-of-work.js';
 import { BusinessRuleError, EntityNotFoundError } from '../../../common/errors/domain.errors.js';
+import { PromotionsService } from '../../promotions/application/promotions.service.js';
 import { Order, OrderRepository, OrderStatus } from '../domain/order.js';
 import { OrderChatService } from './order-chat.service.js';
 import { OrderDocumentsService } from './order-documents.service.js';
@@ -30,6 +32,7 @@ describe('OrderReceiptService', () => {
   let delivered: string[];
   let regenerated: Order[];
   let noted: Order[];
+  let approvedOrders: string[];
   let service: OrderReceiptService;
 
   beforeEach(() => {
@@ -37,6 +40,7 @@ describe('OrderReceiptService', () => {
     delivered = [];
     regenerated = [];
     noted = [];
+    approvedOrders = [];
     const orders = {
       findById: async () => stored,
       markDelivered: async () => {
@@ -50,7 +54,9 @@ describe('OrderReceiptService', () => {
     } as unknown as OrderRepository;
     const documents = { tryGenerate: async (placed: Order) => void regenerated.push(placed) } as unknown as OrderDocumentsService;
     const chat = { tryPostStatusChange: async (placed: Order) => void noted.push(placed) } as unknown as OrderChatService;
-    service = new OrderReceiptService(orders, documents, chat);
+    const unitOfWork: UnitOfWork = { run: async <T>(work: () => Promise<T>) => work() };
+    const promotions = { approveForOrder: async (id: string) => void approvedOrders.push(id) } as unknown as PromotionsService;
+    service = new OrderReceiptService(orders, documents, chat, unitOfWork, promotions);
   });
 
   it('makes a shipped order delivered, changing nothing else about it', async () => {
@@ -79,6 +85,7 @@ describe('OrderReceiptService', () => {
 
     expect(regenerated).toHaveLength(1);
     expect(noted).toHaveLength(1);
+    expect(approvedOrders).toEqual(['o-1']);
   });
 
   it('does nothing when it was already delivered', async () => {
