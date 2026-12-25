@@ -119,6 +119,9 @@ export class OrderPlacementService {
     await this.documents.tryGenerate(order);
     // After the transaction, and not awaited: the customer must not wait for the mail provider.
     void this.notifications.tryNotify(order);
+    if (input.promo?.promoterId) {
+      void this.promotions.tryNotifySaleForOrder(order.id);
+    }
     return order;
   }
 

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { Database } from '../../../database/database.service.js';
 import { pageViews } from '../../../database/schema.js';
-import { AnalyticsRepository, AnalyticsSummary, DailyTraffic, DeviceKind, PageView } from '../domain/analytics.js';
+import { AnalyticsRepository, AnalyticsSummary, DailyTraffic, DeviceKind, PageView, ReferralMetric } from '../domain/analytics.js';
 
 /** Days are the store's days (Venezuela), not UTC's: an evening visit must not land on tomorrow. */
 const STORE_TIME_ZONE = 'America/Caracas';
@@ -72,10 +72,47 @@ export class DrizzleAnalyticsRepository extends AnalyticsRepository {
       order by visitors desc
     `);
 
+    const referralClicks = await db.execute<{
+      code: string;
+      clicks: number;
+      unique_visitors: number;
+      conversions: number;
+    }>(sql`
+      with click_stats as (
+        select referral_code as code,
+               count(*)::int as clicks,
+               count(distinct visitor_hash)::int as unique_visitors
+        from page_views
+        where created_at >= ${since} and referral_code is not null
+        group by referral_code
+      ),
+      redemption_stats as (
+        select upper(code_snapshot) as code,
+               count(*)::int as conversions
+        from promo_redemptions
+        where created_at >= ${since} and status <> 'cancelled'
+        group by upper(code_snapshot)
+      )
+      select c.code,
+             c.clicks,
+             c.unique_visitors,
+             coalesce(r.conversions, 0)::int as conversions
+      from click_stats c
+      left join redemption_stats r on r.code = c.code
+      order by c.clicks desc, c.code
+      limit ${TOP}
+    `);
+
     const series: DailyTraffic[] = daily.rows.map((row) => ({
       date: row.day,
       visitors: row.visitors,
       pageViews: row.page_views,
+    }));
+    const referrals: ReferralMetric[] = referralClicks.rows.map((row) => ({
+      code: row.code,
+      clicks: row.clicks,
+      uniqueVisitors: row.unique_visitors,
+      conversions: row.conversions,
     }));
     return {
       days,
@@ -87,6 +124,7 @@ export class DrizzleAnalyticsRepository extends AnalyticsRepository {
       topPages: pages.rows,
       topReferrers: referrers.rows,
       devices: devices.rows,
+      referralClicks: referrals,
     };
   }
 }

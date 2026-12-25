@@ -7,7 +7,16 @@ export interface PageView {
   path: string;
   /** Host of the site the visitor came from, or `null` for direct visits and internal navigation. */
   referrerHost: string | null;
+  /** Normalized `?ref=` promo code when the visitor landed through a referral link, or `null`. */
+  referralCode: string | null;
   device: DeviceKind;
+}
+
+export interface ReferralMetric {
+  code: string;
+  clicks: number;
+  uniqueVisitors: number;
+  conversions: number;
 }
 
 export interface DailyTraffic {
@@ -28,6 +37,7 @@ export interface AnalyticsSummary {
   topPages: { path: string; views: number }[];
   topReferrers: { host: string; views: number }[];
   devices: { device: DeviceKind; visitors: number }[];
+  referralClicks: ReferralMetric[];
 }
 
 export const MAX_RANGE_DAYS = 365;

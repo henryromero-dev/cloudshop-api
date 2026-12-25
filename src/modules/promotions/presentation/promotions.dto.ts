@@ -168,6 +168,12 @@ export class RedemptionsQueryDto extends PageQueryDto {
   public status?: RedemptionStatus;
 }
 
+export class MyRedemptionsQueryDto extends PageQueryDto {
+  @IsOptional()
+  @IsEnum(RedemptionStatus)
+  public status?: RedemptionStatus;
+}
+
 export class CancelRedemptionDto {
   @IsOptional()
   @Transform(trimString)

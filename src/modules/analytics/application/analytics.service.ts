@@ -8,9 +8,12 @@ import { AnalyticsRepository, AnalyticsSummary, DeviceKind } from '../domain/ana
 export interface PageHit {
   path: string;
   referrer?: string;
+  referralCode?: string;
   ip?: string;
   userAgent?: string;
 }
+
+const REFERRAL_CODE_PATTERN = /^[A-Z0-9_-]{3,32}$/;
 
 const MAX_PATH = 300;
 const MAX_HOST = 120;
@@ -44,6 +47,7 @@ export class AnalyticsService {
       visitorHash: this.visitorHash(hit.ip ?? '', userAgent, now),
       path,
       referrerHost: referrerHost && referrerHost !== this.ownHost ? referrerHost : null,
+      referralCode: cleanReferralCode(hit.referralCode),
       device: deviceOf(userAgent),
     });
     return true;
@@ -79,6 +83,14 @@ export function hostOf(url: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+export function cleanReferralCode(raw: string | undefined): string | null {
+  if (!raw) {
+    return null;
+  }
+  const normalized = raw.trim().toUpperCase();
+  return REFERRAL_CODE_PATTERN.test(normalized) ? normalized : null;
 }
 
 export function deviceOf(userAgent: string): DeviceKind {

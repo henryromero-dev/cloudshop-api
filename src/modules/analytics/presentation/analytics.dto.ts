@@ -13,6 +13,12 @@ export class PageHitDto {
   @IsString()
   @MaxLength(1000)
   public referrer?: string;
+
+  /** Optional `?ref=` promo code present on the landing URL. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  public referralCode?: string;
 }
 
 export class AnalyticsQueryDto {

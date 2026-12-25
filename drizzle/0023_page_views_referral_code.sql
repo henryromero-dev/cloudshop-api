@@ -1,0 +1,2 @@
+ALTER TABLE "page_views" ADD COLUMN "referral_code" varchar(32);--> statement-breakpoint
+CREATE INDEX "page_views_referral_idx" ON "page_views" USING btree ("referral_code","created_at") WHERE "page_views"."referral_code" is not null;

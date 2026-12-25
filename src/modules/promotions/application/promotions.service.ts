@@ -8,6 +8,7 @@ import {
   EntityNotFoundError,
 } from '../../../common/errors/domain.errors.js';
 import { UserRepository } from '../../auth/domain/user.repository.js';
+import { PromoterNotificationsService } from './promoter-notifications.service.js';
 import {
   PROMO_CODE_PATTERN,
   PromoDiscountType,
@@ -27,6 +28,7 @@ import {
   PromoterDashboard,
   PromoterPayout,
   PromoterPayoutRepository,
+  PromoterReferralRedemption,
   PromoterRepository,
   PromoterSummary,
   RedemptionFilter,
@@ -95,6 +97,7 @@ export class PromotionsService {
     private readonly payouts: PromoterPayoutRepository,
     private readonly users: UserRepository,
     private readonly unitOfWork: UnitOfWork,
+    private readonly notifications?: PromoterNotificationsService,
   ) {}
 
   public async evaluateForCheckout(
@@ -326,6 +329,34 @@ export class PromotionsService {
     return this.redemptions.findByOrderId(orderId);
   }
 
+  public async tryNotifySaleForOrder(orderId: string): Promise<void> {
+    if (!this.notifications) {
+      return;
+    }
+    const redemption = await this.redemptions.findByOrderId(orderId);
+    if (
+      !redemption ||
+      !redemption.promoterId ||
+      redemption.status !== RedemptionStatus.Pending ||
+      toCents(redemption.commissionAmount) <= 0
+    ) {
+      return;
+    }
+    const promoter = await this.promoters.findById(redemption.promoterId);
+    if (!promoter) {
+      return;
+    }
+    await this.notifications.tryNotifyNewCommission({
+      promoterEmail: promoter.email,
+      promoterName: promoter.name,
+      code: redemption.codeSnapshot,
+      orderNumber: redemption.orderNumber,
+      commissionableAmount: redemption.commissionableAmount,
+      commissionRate: redemption.commissionRate,
+      commissionAmount: redemption.commissionAmount,
+    });
+  }
+
   public listPromoters(request: PageRequest): Promise<Page<PromoterSummary>> {
     return this.promoters.list(request);
   }
@@ -513,7 +544,7 @@ export class PromotionsService {
       ? [...new Set(command.redemptionIds)]
       : undefined;
 
-    return this.unitOfWork.run(async () => {
+    const { payout, promoter } = await this.unitOfWork.run(async () => {
       const promoter = await this.promoters.findById(command.promoterId);
       if (!promoter) {
         throw new EntityNotFoundError('Promoter', command.promoterId);
@@ -539,7 +570,7 @@ export class PromotionsService {
         );
       }
       const paidAt = new Date();
-      const payout = await this.payouts.create(
+      const created = await this.payouts.create(
         {
           promoterId: command.promoterId,
           amount: fromCents(amountCents),
@@ -552,12 +583,26 @@ export class PromotionsService {
       );
       await this.redemptions.markPaid(
         locked.map((item) => item.id),
-        payout.id,
+        created.id,
         paidAt,
         actor,
       );
-      return { ...payout, redemptionsCount: locked.length };
+      return {
+        payout: { ...created, redemptionsCount: locked.length },
+        promoter,
+      };
     });
+
+    void this.notifications?.tryNotifyPayout({
+      promoterEmail: promoter.email,
+      promoterName: promoter.name,
+      amount: payout.amount,
+      method: payout.method,
+      reference: payout.reference,
+      redemptionsCount: payout.redemptionsCount,
+      notes: payout.notes,
+    });
+    return payout;
   }
 
   public async getStatusForUser(userId: string): Promise<{ isPromoter: boolean }> {
@@ -607,22 +652,55 @@ export class PromotionsService {
         expiresAt: code.expiresAt,
         active: code.active,
       })),
-      redemptions: redemptions.map((item) => ({
-        id: item.id,
-        orderNumber: item.orderNumber,
-        orderStatus: item.orderStatus,
-        code: item.codeSnapshot,
-        commissionableAmount: item.commissionableAmount,
-        commissionRate: item.commissionRate,
-        commissionAmount: item.commissionAmount,
-        status: item.status,
-        statusReason: item.statusReason,
-        createdAt: item.createdAt,
-        approvedAt: item.approvedAt,
-        paidAt: item.paidAt,
-        payoutReference: item.payoutReference,
-      })),
+      redemptions: redemptions.map((item) => this.toReferralRedemption(item)),
       payouts,
+    };
+  }
+
+  public async listMyRedemptions(
+    userId: string,
+    filter: PageRequest & { status?: RedemptionStatus },
+  ): Promise<Page<PromoterReferralRedemption>> {
+    const promoter = await this.promoters.findByUserId(userId);
+    if (!promoter) {
+      throw new EntityNotFoundError('Promoter');
+    }
+    const page = await this.redemptions.list({
+      ...filter,
+      promoterId: promoter.id,
+    });
+    return {
+      ...page,
+      items: page.items.map((item) => this.toReferralRedemption(item)),
+    };
+  }
+
+  public async listMyPayouts(
+    userId: string,
+    request: PageRequest,
+  ): Promise<Page<PromoterPayout>> {
+    const promoter = await this.promoters.findByUserId(userId);
+    if (!promoter) {
+      throw new EntityNotFoundError('Promoter');
+    }
+    return this.payouts.list({ ...request, promoterId: promoter.id });
+  }
+
+  private toReferralRedemption(item: PromoRedemption): PromoterReferralRedemption {
+    return {
+      id: item.id,
+      orderNumber: item.orderNumber,
+      orderStatus: item.orderStatus,
+      code: item.codeSnapshot,
+      commissionableAmount: item.commissionableAmount,
+      commissionRate: item.commissionRate,
+      commissionAmount: item.commissionAmount,
+      status: item.status,
+      statusReason: item.statusReason,
+      createdAt: item.createdAt,
+      approvedAt: item.approvedAt,
+      paidAt: item.paidAt,
+      payoutReference: item.payoutReference,
     };
   }
 

@@ -282,6 +282,22 @@ describe('Promotions, promo codes and promoter commissions', () => {
     expect(dashboard.redemptions).toHaveLength(2);
     expect(dashboard.redemptions[0].customerEmail).toBeUndefined();
     expect(dashboard.redemptions[0].payoutReference).toBe('BIN-PAY-001');
+
+    // Paginated promoter endpoints work server-side and preserve privacy.
+    const { body: pagedRedemptions } = await as(
+      promoterUser,
+      ctx.http().get('/api/referrals/me/redemptions?page=1&pageSize=1&status=paid'),
+    ).expect(200);
+    expect(pagedRedemptions.total).toBe(2);
+    expect(pagedRedemptions.items).toHaveLength(1);
+    expect(pagedRedemptions.items[0].customerEmail).toBeUndefined();
+
+    const { body: pagedPayouts } = await as(
+      promoterUser,
+      ctx.http().get('/api/referrals/me/payouts?page=1&pageSize=10'),
+    ).expect(200);
+    expect(pagedPayouts.total).toBe(1);
+    expect(pagedPayouts.items).toHaveLength(1);
   });
 
   it('restores usesCount when a promo order is cancelled and guards zero-total gateway payments', async () => {
@@ -344,5 +360,101 @@ describe('Promotions, promo codes and promoter commissions', () => {
       ctx.http().get(`/api/admin/promo-codes/${freeCode.id}`),
     ).expect(200);
     expect(afterCancel.body.usesCount).toBe(0);
+  });
+
+  it('emails promoters on new commission and payout, and tracks ?ref= clicks vs conversions in analytics', async () => {
+    ctx.mailer.reset();
+    ctx.mailer.enabled = true;
+
+    const { body: promoter } = await asAdmin(
+      ctx.http().post('/api/admin/promoters'),
+    )
+      .send({
+        name: 'Carlos Creator',
+        email: `${uniqueName('carlos')}@example.com`,
+        defaultCommissionRate: 12,
+        payoutMethod: 'paypal',
+        active: true,
+      })
+      .expect(201);
+
+    const codeText = uniqueName('CARLOS').toUpperCase();
+    await asAdmin(ctx.http().post('/api/admin/promo-codes'))
+      .send({
+        code: codeText,
+        description: '10% off with Carlos',
+        promoterId: promoter.id,
+        discountType: 'percentage',
+        discountValue: 10,
+        active: true,
+      })
+      .expect(201);
+
+    // Record 2 referral clicks from a real browser user-agent.
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36';
+    await ctx
+      .http()
+      .post('/api/analytics/hit')
+      .set('user-agent', ua)
+      .send({ path: '/shop', referralCode: codeText.toLowerCase() })
+      .expect(204);
+    await ctx
+      .http()
+      .post('/api/analytics/hit')
+      .set('user-agent', ua)
+      .send({ path: '/', referralCode: codeText })
+      .expect(204);
+
+    // Buyer places an order with that code -> triggers commission email to promoter.
+    const { body: order } = await as(
+      buyer,
+      ctx.http().post('/api/checkout/orders'),
+    )
+      .send({
+        items: [{ variantId, quantity: 1 }],
+        shipping: { ...shipping, email: buyer.email },
+        contactChannel: 'email',
+        promoCode: codeText,
+      })
+      .expect(201);
+
+    // Deliver and register payout -> triggers payout email to promoter.
+    await asAdmin(ctx.http().put(`/api/admin/orders/${order.id}`))
+      .send({
+        customerId: order.customerId,
+        status: 'delivered',
+        items: [{ variantId, quantity: 1 }],
+      })
+      .expect(200);
+    await asAdmin(ctx.http().post('/api/admin/promoter-payouts'))
+      .send({
+        promoterId: promoter.id,
+        method: 'paypal',
+        reference: 'PP-SETTLE-1',
+      })
+      .expect(201);
+
+    // Wait one tick for fire-and-forget notification promises.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const promoterEmails = ctx.mailer.sent.filter((m) => m.to === promoter.email);
+    expect(promoterEmails).toHaveLength(2);
+    expect(promoterEmails[0].subject).toContain(codeText);
+    expect(promoterEmails[1].text).toContain('PP-SETTLE-1');
+
+    // Analytics summary reports clicks, unique visitors, and conversions for the code.
+    const analytics = await asAdmin(
+      ctx.http().get('/api/admin/analytics?days=7'),
+    ).expect(200);
+    const metric = (analytics.body.referralClicks as { code: string; clicks: number; uniqueVisitors: number; conversions: number }[])
+      .find((entry) => entry.code === codeText);
+    expect(metric).toEqual({
+      code: codeText,
+      clicks: 2,
+      uniqueVisitors: 1,
+      conversions: 1,
+    });
+
+    ctx.mailer.reset();
   });
 });

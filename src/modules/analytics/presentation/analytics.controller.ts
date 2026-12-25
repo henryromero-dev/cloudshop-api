@@ -20,6 +20,7 @@ export class AnalyticsController {
     await this.analytics.track({
       path: body.path,
       referrer: body.referrer,
+      referralCode: body.referralCode,
       ip: request.ip,
       userAgent: request.headers['user-agent'],
     });

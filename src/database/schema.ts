@@ -758,9 +758,15 @@ export const pageViews = pgTable(
     visitorHash: varchar('visitor_hash', { length: 32 }).notNull(),
     path: varchar('path', { length: 300 }).notNull(),
     referrerHost: varchar('referrer_host', { length: 120 }),
+    referralCode: varchar('referral_code', { length: 32 }),
     device: varchar('device', { length: 10 }).notNull(),
   },
-  (table) => [index('page_views_created_idx').on(table.createdAt)],
+  (table) => [
+    index('page_views_created_idx').on(table.createdAt),
+    index('page_views_referral_idx')
+      .on(table.referralCode, table.createdAt)
+      .where(sql`${table.referralCode} is not null`),
+  ],
 );
 
 /* ------------------------------- magazine ------------------------------- */

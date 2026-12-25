@@ -1,6 +1,11 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../../config/env.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { MailModule } from '../mail/mail.module.js';
+import { PromoterNotificationsService } from './application/promoter-notifications.service.js';
 import { PromotionsService } from './application/promotions.service.js';
+import { PROMOTIONS_STOREFRONT_URL } from './domain/promoter-notification.js';
 import {
   PromoCodeRepository,
   PromoRedemptionRepository,
@@ -22,7 +27,7 @@ import {
 import { ReferralsController } from './presentation/referrals.controller.js';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, MailModule],
   controllers: [
     AdminPromotersController,
     AdminPromoCodesController,
@@ -31,7 +36,14 @@ import { ReferralsController } from './presentation/referrals.controller.js';
     ReferralsController,
   ],
   providers: [
+    PromoterNotificationsService,
     PromotionsService,
+    {
+      provide: PROMOTIONS_STOREFRONT_URL,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>): string =>
+        config.get('STOREFRONT_URL', { infer: true }),
+    },
     { provide: PromoterRepository, useClass: DrizzlePromoterRepository },
     { provide: PromoCodeRepository, useClass: DrizzlePromoCodeRepository },
     {

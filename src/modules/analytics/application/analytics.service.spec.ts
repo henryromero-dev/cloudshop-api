@@ -9,7 +9,15 @@ class InMemoryAnalytics extends AnalyticsRepository {
     this.views.push(view);
   }
   public async summarize(days: number): Promise<AnalyticsSummary> {
-    return { days, totals: { visitors: 0, pageViews: 0 }, daily: [], topPages: [], topReferrers: [], devices: [] };
+    return {
+      days,
+      totals: { visitors: 0, pageViews: 0 },
+      daily: [],
+      topPages: [],
+      topReferrers: [],
+      devices: [],
+      referralClicks: [],
+    };
   }
 }
 
@@ -36,8 +44,27 @@ describe('AnalyticsService', () => {
 
     expect(stored).toBe(true);
     expect(repository.views).toEqual([
-      { visitorHash: expect.stringMatching(/^[0-9a-f]{32}$/), path: '/shop', referrerHost: 'google.com', device: 'mobile' },
+      {
+        visitorHash: expect.stringMatching(/^[0-9a-f]{32}$/),
+        path: '/shop',
+        referrerHost: 'google.com',
+        referralCode: null,
+        device: 'mobile',
+      },
     ]);
+  });
+
+  it('normalizes valid referral codes and ignores malformed ones', async () => {
+    await service.track(
+      { path: '/shop', referralCode: ' maria-10 ', ip: '1.2.3.4', userAgent: CHROME },
+      day,
+    );
+    await service.track(
+      { path: '/shop', referralCode: 'bad code!', ip: '1.2.3.4', userAgent: CHROME },
+      day,
+    );
+
+    expect(repository.views.map((view) => view.referralCode)).toEqual(['MARIA-10', null]);
   });
 
   it('keeps the query string out of the stored path', async () => {
